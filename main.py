@@ -58,6 +58,7 @@ from .generation.video import (
     VideoGenerateRequest,
     VideoGenerationError,
     _redact,
+    build_create_payload,
     generate_video_with_fallback,
 )
 from .webui.server import VideoWebServer
@@ -320,6 +321,9 @@ class SelfieVideoPlugin(Star):
 
         owner_id = str(owner_id)
         video_settings = self.get_settings_snapshot().get("video", {})
+        if not video_settings.get("enable", True):
+            raise RuntimeError("视频生成当前已关闭。")
+        build_create_payload(targets[0], request)
         max_pending = _bounded_int(video_settings.get("max_pending_tasks", 20), 20, 1, 1000)
         cooldown = _bounded_int(video_settings.get("user_cooldown_seconds", 5), 5, 0, 86400)
         with self._submit_lock:
@@ -546,7 +550,7 @@ class SelfieVideoPlugin(Star):
         self._loop = asyncio.get_running_loop()
         try:
             job_id = self.submit_job(owner_id, request, targets, event)
-        except RuntimeError as exc:
+        except (RuntimeError, ValueError) as exc:
             yield event.plain_result(str(exc))
             return
         yield event.plain_result(f"视频任务已受理：{job_id}。可用 /视频任务 查看状态。")

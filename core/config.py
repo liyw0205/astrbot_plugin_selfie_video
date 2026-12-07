@@ -143,7 +143,7 @@ def build_video_targets(config: Any) -> List[VideoTarget]:
         base_url = str(channel.get("base_url") or channel.get("baseUrl") or "").strip()
         raw_keys = channel.get("api_keys") or channel.get("api_key") or channel.get("apiKey")
         keys = _strings(raw_keys)
-        raw_models = channel.get("enabled_models") or channel.get("models") or channel.get("model")
+        raw_models = channel.get("enabled_models") if "enabled_models" in channel else (channel.get("models") or channel.get("model"))
         models = _strings(raw_models)
         provider_default = normalize_video_provider_type(
             channel.get("provider_type") or channel.get("providerType")

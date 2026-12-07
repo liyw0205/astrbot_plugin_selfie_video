@@ -20,8 +20,10 @@ from ..core.config import build_video_targets, normalize_config
 from ..generation.video import (
     VideoGenerateRequest,
     VideoGenerationError,
+    build_create_payload,
     normalize_video_provider_type,
     probe_video_model,
+    video_model_capabilities,
 )
 
 
@@ -74,7 +76,8 @@ class VideoWebServer:
                 name = str(channel.get("name") or "")
                 channel["channel_id"] = hashlib.sha256(name.encode("utf-8")).hexdigest()[:16]
             keys = channel.pop("api_keys", []) or []
-            key = str(channel.pop("api_key", "") or "")
+            legacy_key = channel.pop("apiKey", "")
+            key = str(channel.pop("api_key", "") or legacy_key or "")
             channel["has_api_key"] = bool(keys or key)
             channel["api_key"] = ""
             channel["api_keys"] = []
@@ -121,7 +124,7 @@ class VideoWebServer:
             parsed_base = urlsplit(base_url)
             if parsed_base.scheme not in {"https", "http"} or not parsed_base.netloc:
                 raise ValueError(f"渠道 {name} 的 Base URL 必须以 http:// 或 https:// 开头。")
-            models = row.get("enabled_models") or row.get("models") or row.get("model")
+            models = row.get("models") or row.get("enabled_models") or row.get("model")
             model_names = (
                 [str(value).strip() for value in models if str(value).strip()]
                 if isinstance(models, list)
@@ -129,6 +132,14 @@ class VideoWebServer:
             )
             if not model_names:
                 raise ValueError(f"渠道 {name} 至少需要一个模型名。")
+            if len(set(model_names)) != len(model_names):
+                raise ValueError(f"渠道 {name} 的模型名不能重复。")
+            if "enabled_models" in row:
+                if not isinstance(row["enabled_models"], list) or any(model not in model_names for model in row["enabled_models"]):
+                    raise ValueError(f"渠道 {name} 的启用模型必须属于已配置模型列表。")
+            for field in ("model_extra", "extra_body"):
+                if field in row and not isinstance(row[field], dict):
+                    raise ValueError(f"渠道 {name} 的 {field} 必须是 JSON 对象。")
             overrides = row.get("model_provider_types") or {}
             if not isinstance(overrides, dict):
                 raise ValueError(f"渠道 {name} 的逐模型协议覆盖必须是 JSON 对象。")
@@ -139,7 +150,7 @@ class VideoWebServer:
             supplied_keys = row.get("api_keys") if isinstance(row.get("api_keys"), list) else []
             if not supplied_key and not supplied_keys:
                 old = previous_rows.get(channel_id) or previous_rows.get(f"name:{name}") or {}
-                row["api_key"] = old.get("api_key") or ""
+                row["api_key"] = old.get("api_key") or old.get("apiKey") or ""
                 row["api_keys"] = old.get("api_keys") or []
             else:
                 row["api_key"] = supplied_key
@@ -147,6 +158,7 @@ class VideoWebServer:
             if not row.get("api_key") and not row.get("api_keys"):
                 raise ValueError(f"渠道 {name} 尚未配置 API Key。")
             row.pop("has_api_key", None)
+            row.pop("apiKey", None)
             merged.append(row)
         return merged
 
@@ -165,7 +177,7 @@ class VideoWebServer:
             parsed_origin = urlsplit(origin)
             if parsed_origin.scheme in {"http", "https"} and parsed_origin.netloc:
                 response.headers["Access-Control-Allow-Origin"] = origin
-                response.headers["Access-Control-Allow-Methods"] = "GET, PUT, POST, OPTIONS"
+                response.headers["Access-Control-Allow-Methods"] = "GET, PUT, POST, DELETE, OPTIONS"
                 response.headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Web-Token"
                 response.headers["Vary"] = "Origin"
             return response
@@ -185,6 +197,16 @@ class VideoWebServer:
             if unauthorized:
                 return unauthorized
             return jsonify(self._masked_settings(self.plugin.get_settings_snapshot()))
+
+        @self.app.get("/api/capabilities")
+        def get_capabilities():
+            unauthorized = self._require_auth()
+            if unauthorized:
+                return unauthorized
+            return jsonify({"targets": [
+                video_model_capabilities(target)
+                for target in build_video_targets(self.plugin.get_settings_snapshot())
+            ]})
 
         @self.app.put("/api/config")
         def put_config():
@@ -378,7 +400,9 @@ class VideoWebServer:
             unauthorized = self._require_auth()
             if unauthorized:
                 return unauthorized
-            payload = request.get_json(silent=True) or {}
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict):
+                return jsonify({"error": "请求体必须是 JSON 对象。"}), 400
             channel_name = str(payload.get("channel_name") or "").strip()
             model = str(payload.get("model") or "").strip()
             prompt = str(payload.get("prompt") or "").strip()
@@ -401,14 +425,21 @@ class VideoWebServer:
             except (TypeError, ValueError):
                 return jsonify({"error": "视频时长必须为整数。"}), 400
             duration = max(1, min(60, duration))
+            extra = payload.get("extra", {})
+            if not isinstance(extra, dict):
+                return jsonify({"error": "视频扩展参数必须是 JSON 对象。"}), 400
             try:
                 request_data = VideoGenerateRequest(
                     prompt=prompt,
                     duration=duration,
                     size=str(payload.get("size") or ""),
                     first_frame=str(payload.get("first_frame") or ""),
+                    extra=extra,
                 )
+                build_create_payload(target, request_data)
                 job_id = self.plugin.submit_job("web-admin", request_data, [target])
+            except VideoGenerationError as exc:
+                return jsonify({"error": str(exc), "stage": exc.stage}), 400
             except (RuntimeError, ValueError) as exc:
                 return jsonify({"error": str(exc)}), 503
             return jsonify({"ok": True, "job_id": job_id}), 202

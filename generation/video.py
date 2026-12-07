@@ -10,7 +10,7 @@ import os
 import re
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Iterable, List, Optional, Tuple
 from urllib.parse import quote, unquote_to_bytes, urlencode, urlparse
 from urllib.request import ProxyHandler, Request as UrlRequest, build_opener
@@ -140,11 +140,32 @@ def build_agnes_videos_endpoint(base_url: str) -> str:
 
 def _agnes_model_family(model: str) -> str:
     normalized = str(model or "").lower().replace("_", "-")
+    normalized = normalized.replace("agnes-video-v", "agnes-video-")
     if "agnes-video-2.5-flash" in normalized or "agnes-video-25-flash" in normalized:
         return "v25_flash"
     if "agnes-video-2.5" in normalized or "agnes-video-25" in normalized:
         return "v25"
     return "v20"
+
+
+def video_model_capabilities(target: VideoTarget) -> Dict[str, Any]:
+    provider = normalize_video_provider_type(target.provider_type)
+    family = _agnes_model_family(target.model) if provider == "agnes" else "compatible"
+    v25 = family in {"v25", "v25_flash"}
+    return {
+        "channel_name": target.channel_name,
+        "model": target.model,
+        "provider_type": provider,
+        "family": family,
+        "modes": ["text", "keyframe", "reference"] if v25 else ["text", "keyframe"],
+        "min_duration": 4 if v25 else 1,
+        "max_duration": 12 if v25 else 60,
+        "qualities": ["720P"] if family == "v25_flash" else (["720P", "1080P", "1K", "2K"] if v25 else []),
+        "reference_video": family == "v25",
+        "reference_audio": v25,
+        "max_reference_images": 5 if family == "v25_flash" else None,
+        "max_reference_audios": 3 if family == "v25_flash" else None,
+    }
 
 
 def _aspect_ratio(size: str) -> str:
@@ -228,6 +249,11 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
         first_frame = images[0]
         if not keyframes and len(images) > 1:
             keyframes = images
+    if family == "v20" and last_frame:
+        if not first_frame:
+            raise VideoGenerationError("Agnes 2.0 尾帧需要同时提供首帧。", stage="validate")
+        if not keyframes:
+            keyframes = [first_frame, last_frame]
 
     _validate_http_media_references(
         (first_frame, last_frame, keyframes, images, audios, videos),
@@ -248,8 +274,10 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
         explicit_mode = str(extra.get("mode") or "").strip().lower()
         if explicit_mode in {"keyframes", "key_frame", "i2v"}:
             explicit_mode = "keyframe"
-        if explicit_mode not in {"text", "keyframe", "reference"}:
+        if explicit_mode == "auto":
             explicit_mode = ""
+        if explicit_mode and explicit_mode not in {"text", "keyframe", "reference"}:
+            raise VideoGenerationError("Agnes 2.5 视频模式无效。", stage="validate")
         if explicit_mode:
             mode = explicit_mode
         elif first_frame or last_frame:
@@ -260,8 +288,18 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
             mode = "text"
         if mode == "reference" and not images and first_frame:
             images = [first_frame]
-        if mode == "reference" and flash and videos:
+        if flash and videos:
             raise VideoGenerationError("Agnes Video 2.5 Flash 不支持视频参考输入。", stage="validate")
+        if mode == "keyframe" and not first_frame:
+            raise VideoGenerationError("关键帧模式需要提供首帧 URL。", stage="validate")
+        if mode == "reference" and not (images or audios or videos):
+            raise VideoGenerationError("参考模式至少需要一项参考媒体 URL。", stage="validate")
+        if mode == "text" and (first_frame or last_frame or images or audios or videos):
+            raise VideoGenerationError("文生视频模式不能包含参考媒体。", stage="validate")
+        if mode == "keyframe" and (images or audios or videos):
+            raise VideoGenerationError("关键帧模式不能包含参考媒体列表。", stage="validate")
+        if mode == "reference" and last_frame:
+            raise VideoGenerationError("参考模式不能包含尾帧。", stage="validate")
         payload: Dict[str, Any] = {
             "model": target.model,
             "prompt": prompt,
@@ -284,6 +322,15 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
             if videos and not flash:
                 payload["videos"] = videos
     else:
+        if audios or videos:
+            raise VideoGenerationError("Agnes 2.0 不支持音频或视频参考输入。", stage="validate")
+        mode = str(extra.get("mode") or "auto").strip().lower()
+        if mode not in {"auto", "text", "keyframe", "keyframes", "key_frame", "i2v"}:
+            raise VideoGenerationError("Agnes 2.0 不支持该视频模式。", stage="validate")
+        if mode == "text" and (first_frame or keyframes):
+            raise VideoGenerationError("文生视频模式不能包含参考媒体。", stage="validate")
+        if mode in {"keyframe", "keyframes", "key_frame", "i2v"} and not first_frame:
+            raise VideoGenerationError("关键帧模式需要提供首帧 URL。", stage="validate")
         fps = max(1, min(60, int(extra.get("frame_rate") or extra.get("fps") or 24)))
         try:
             frames = int(extra.get("num_frames") or 0)
@@ -314,8 +361,12 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
         if keyframes:
             payload["extra_body"] = {"image": keyframes, "mode": "keyframes"}
             payload.setdefault("mode", "keyframes")
-        elif extra.get("mode"):
-            payload["mode"] = str(extra["mode"])
+        elif mode not in {"auto", "text", "keyframe", "key_frame", "i2v"}:
+            payload["mode"] = mode
+        elif isinstance(extra.get("extra_body"), dict):
+            body = dict(extra["extra_body"])
+            _validate_http_media_references((body.get("image"),), protocol="Agnes")
+            payload["extra_body"] = body
     supported_options = ("seed", "negative_prompt")
     if family == "v20":
         supported_options += ("num_inference_steps",)
@@ -374,11 +425,23 @@ def _compatible_payload(target: VideoTarget, request: VideoGenerateRequest) -> D
 
 
 def build_create_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[str, Any]:
+    if not isinstance(request.extra, dict):
+        raise VideoGenerationError("视频扩展参数必须是 JSON 对象。", stage="validate")
+    if not str(request.prompt or "").strip() or len(str(request.prompt)) > 4000:
+        raise VideoGenerationError("视频提示词必须为 1 到 4000 个字符。", stage="validate")
+    defaults = target.extra.get("model_extra") if isinstance(target.extra, dict) else None
+    extra = {**(defaults if isinstance(defaults, dict) else {}), **request.extra}
+    if target.extra.get("extra_body") and "extra_body" not in extra:
+        extra["extra_body"] = target.extra["extra_body"]
+    request = replace(request, extra=extra)
     provider = normalize_video_provider_type(target.provider_type)
-    if provider == "agnes":
-        return _agnes_payload(target, request)
-    if provider == "openai_video":
-        return _compatible_payload(target, request)
+    try:
+        if provider == "agnes":
+            return _agnes_payload(target, request)
+        if provider == "openai_video":
+            return _compatible_payload(target, request)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise VideoGenerationError("视频参数类型或数值无效；未提交任务。", stage="validate") from exc
     raise VideoGenerationError(f"不支持的视频协议：{target.provider_type}", stage="validate")
 
 
@@ -459,6 +522,17 @@ def _extract_status(value: Any) -> str:
             if isinstance(found, str) and found.strip():
                 return found.strip().upper().replace("-", "_")
     return ""
+
+
+_FAILED_STATUSES = {"FAILED", "FAIL", "FAILURE", "ERROR", "CANCELLED", "CANCELED"}
+_PENDING_STATUSES = {"QUEUED", "PENDING", "SUBMITTED", "PROCESSING", "RUNNING", "IN_PROGRESS", "CREATED"}
+
+
+def _ready_video_url(value: Any, target: VideoTarget, *, stage: str) -> str:
+    status = _extract_status(value)
+    if status in _FAILED_STATUSES:
+        raise VideoGenerationError(_redact(_extract_error(value), target), stage=stage)
+    return "" if status in _PENDING_STATUSES else _extract_video_url(value)
 
 
 def _extract_error(value: Any) -> str:
@@ -733,13 +807,13 @@ async def _poll(
 
             received_response = True
             status = _extract_status(data)
-            if status in {"FAILED", "FAIL", "FAILURE", "ERROR", "CANCELLED", "CANCELED"}:
-                raise VideoGenerationError(_redact(_extract_error(data), target), stage="poll")
-            video_url = _extract_video_url(data)
-            if video_url and status not in {"FAILED", "FAIL", "FAILURE", "ERROR"}:
+            video_url = _ready_video_url(data, target, stage="poll")
+            if video_url:
                 return video_url
             if status in {"SUCCEEDED", "SUCCESS", "COMPLETED", "COMPLETE", "DONE"}:
                 raise VideoGenerationError("任务已完成，但响应中没有视频地址。", stage="poll")
+            if use_urllib and status in _PENDING_STATUSES:
+                break
         if fatal_error and not received_response:
             raise fatal_error
     detail = f"：{last_error}" if last_error else ""
@@ -979,7 +1053,7 @@ async def generate_video(
                     continue
                 raise
 
-            video_url = _extract_video_url(submission)
+            video_url = _ready_video_url(submission, target, stage="create")
             if not video_url:
                 task_id = _extract_task_id(submission, prefer_video_id=provider == "agnes")
                 if not task_id:
