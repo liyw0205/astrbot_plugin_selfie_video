@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="icon" href="data:,">
+  <title>Selfie Video 管理面板</title>
+  <script>if (window.parent !== window || window.AstrBotPluginPage) document.documentElement.classList.add('embedded-dashboard');</script>
+  <style>
+<!-- dashboard-source: styles.css -->
+  </style>
+</head>
+<body>
+  <section class="login-page" id="login-view">
+    <div class="login-box">
+      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <h1>管理登录</h1>
+      <form id="login-form">
+        <label>管理端地址<input id="api-base-input" type="url" autocomplete="url" required></label>
+        <label>管理口令<input id="token-input" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">进入</button>
+        <div class="message" id="login-message" role="status"></div>
+      </form>
+    </div>
+  </section>
+  <div id="app-view" hidden>
+    <header class="app-shell">
+      <div class="header-brand"><span class="header-logo" data-icon="clapperboard"></span><div><h1>Selfie Video</h1><p class="header-sub">视频生成管理</p></div></div>
+      <nav class="page-nav" aria-label="主导航">
+        <button type="button" data-tab="test" class="active" aria-selected="true"><span data-icon="video"></span>视频生成</button>
+        <button type="button" data-tab="channels" aria-selected="false"><span data-icon="workflow"></span>模型渠道</button>
+        <button type="button" data-tab="jobs" aria-selected="false"><span data-icon="list-video"></span>任务与记录</button>
+        <button type="button" data-tab="settings" aria-selected="false"><span data-icon="settings"></span>生成设置</button>
+        <button type="button" data-tab="backups" aria-selected="false"><span data-icon="database-backup"></span>数据备份</button>
+      </nav>
+      <div class="topline"><span class="connection" id="connection-state">已连接</span><button id="reload-all" type="button"><span data-icon="refresh-cw"></span>刷新数据</button><button id="logout-button" type="button"><span data-icon="log-out"></span>退出</button></div>
+    </header>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+    <button id="sidebarLogoMenu" class="sidebar-logo-menu icon-button" type="button" aria-label="打开导航" title="打开导航" hidden><span data-icon="menu"></span></button>
+    <main class="app-shell">
+      <div class="workspace-heading"><button id="bentoMobileMenu" class="icon-button bento-mobile-menu" type="button" aria-label="打开导航" title="打开导航"><span data-icon="menu"></span></button><span>创作空间</span><span class="workspace-name">Selfie Video</span></div>
+      <section id="panel-test">
+        <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
+        <form id="generation-form">
+          <div class="generation-layout">
+            <div class="generation-main">
+              <label>渠道 / 模型<select id="test-target" required></select></label>
+              <div id="generation-modes" class="segmented" role="group" aria-label="生成模式">
+                <button type="button" data-mode="text" aria-pressed="true">文生视频</button>
+                <button type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
+                <button type="button" data-mode="reference" aria-pressed="false">参考媒体</button>
+              </div>
+              <label>提示词<textarea id="test-prompt" maxlength="4000" rows="7" required placeholder="镜头、主体与动作"></textarea></label>
+              <div id="keyframe-fields" class="form-grid" hidden>
+                <label>首帧 URL<input id="test-first-frame" type="url" placeholder="https://..."></label>
+                <label>尾帧 URL<input id="test-last-frame" type="url" placeholder="https://..."></label>
+              </div>
+              <div id="reference-fields" class="form-grid" hidden>
+                <label class="wide">图片参考 URL<textarea id="test-images" rows="3" placeholder="https://..."></textarea></label>
+                <label id="audio-reference-field">音频参考 URL<textarea id="test-audios" rows="3" placeholder="https://..."></textarea></label>
+                <label id="video-reference-field">视频参考 URL<textarea id="test-videos" rows="3" placeholder="https://..."></textarea></label>
+              </div>
+              <div class="dialog-actions generation-actions"><button id="probe-button" type="button" title="读取上游模型目录">检查能力</button><button id="test-button" class="primary" type="submit"><span data-icon="clapperboard"></span>生成视频</button></div>
+              <div class="message" id="generation-message" role="status"></div>
+            </div>
+            <div class="generation-options">
+              <h3>生成参数</h3>
+              <label>时长（秒）<input id="test-duration" type="number" min="1" max="60" value="5" required></label>
+              <label>画幅<select id="test-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select></label>
+              <label id="quality-field">清晰度<select id="test-quality"><option value="720P">720P</option></select></label>
+              <label>种子<input id="test-seed" type="number" min="0" max="2147483647" placeholder="随机"></label>
+              <label>负面提示词<textarea id="test-negative" rows="3"></textarea></label>
+              <details id="v20-options"><summary>帧参数</summary><label>帧率<input id="test-fps" type="number" min="1" max="60" value="24"></label><label>推理步数<input id="test-steps" type="number" min="1" max="200" placeholder="默认"></label></details>
+            </div>
+          </div>
+        </form>
+        <div id="latest-task" class="latest-task" hidden><strong id="latest-task-id"></strong><span id="latest-task-status" class="status"></span><button id="latest-task-view" class="secondary" type="button">查看任务</button></div>
+      </section>
+      <section id="panel-channels" hidden>
+        <div class="toolbar"><h2>模型渠道</h2><button class="primary" id="add-channel" type="button"><span data-icon="plus"></span>添加渠道</button></div>
+        <div id="channelList" class="channel-list"></div>
+        <div class="empty" id="channels-empty" hidden>暂无视频渠道</div>
+        <div class="message" id="config-message" role="status"></div>
+      </section>
+      <section id="panel-jobs" hidden>
+        <div class="toolbar"><h2>任务与记录</h2><button id="refresh-jobs" class="icon-button" type="button" aria-label="刷新任务" title="刷新任务"><span data-icon="refresh-cw"></span></button></div>
+        <div class="job-filters"><label>状态<select id="job-status"><option value="">全部状态</option><option value="queued">排队中</option><option value="running">生成中</option><option value="succeeded">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></label><label class="search">搜索<input id="job-search" type="search" maxlength="160" placeholder="任务号、提示词、渠道或模型"></label><button id="clear-job-filter" class="icon-button" type="button" aria-label="清除筛选" title="清除筛选"><span data-icon="x"></span></button></div>
+        <div class="table-wrap"><table><thead><tr><th>任务号</th><th>状态</th><th>提示词</th><th>渠道 / 模型</th><th>更新时间</th><th></th></tr></thead><tbody id="jobs-body"></tbody></table><div class="empty" id="jobs-empty" hidden>暂无任务记录</div></div>
+        <div class="pagination"><button id="jobs-prev" class="icon-button" type="button" aria-label="上一页" title="上一页"><span data-icon="arrow-left"></span></button><span id="jobs-page">第 1 页</span><button id="jobs-next" class="icon-button" type="button" aria-label="下一页" title="下一页"><span data-icon="arrow-right"></span></button></div>
+        <div class="message" id="jobs-message" role="status"></div>
+      </section>
+      <section id="panel-settings" hidden>
+        <div class="toolbar"><h2>生成设置</h2><button class="primary icon-button" id="save-settings" type="button" aria-label="保存设置" title="保存设置"><span data-icon="save"></span></button></div>
+        <div class="settings-grid">
+          <label class="check-row wide"><input id="setting-enabled" type="checkbox" role="switch">启用视频生成</label>
+          <label>默认时长（秒）<input id="setting-duration" type="number" min="1" max="60"></label>
+          <label>并发任务数<input id="setting-concurrency" type="number" min="1" max="5"></label>
+          <label>待处理任务上限<input id="setting-queue-limit" type="number" min="1" max="1000"></label>
+          <label>单用户提交间隔（秒）<input id="setting-cooldown" type="number" min="0" max="86400"></label>
+          <label>全局超时（秒）<input id="setting-timeout" type="number" min="30" max="1800"></label>
+          <label>轮询间隔（秒）<input id="setting-poll" type="number" min="1" max="30"></label>
+          <label>下载上限（MiB）<input id="setting-download" type="number" min="1" max="2048"></label>
+          <label>保留最近视频数<input id="setting-retention" type="number" min="1" max="10000"></label>
+          <label class="wide">模型优先级<textarea id="setting-priority" placeholder="渠道名/模型名"></textarea></label>
+          <label>允许账号<textarea id="setting-usable-users"></textarea></label><label>禁止账号<textarea id="setting-blocked-users"></textarea></label>
+        </div><div class="message" id="settings-message" role="status"></div>
+      </section>
+      <section id="panel-backups" hidden>
+        <div class="toolbar"><h2>数据备份</h2><button class="primary" id="create-backup" type="button"><span data-icon="plus"></span>创建备份</button></div>
+        <div class="backup-upload"><label>从 ZIP 恢复<input id="backup-file" type="file" accept=".zip,application/zip"></label><button id="restore-upload" type="button">准备恢复</button><span id="restore-state" class="message" role="status"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>备份编号</th><th>创建时间</th><th>大小</th><th></th></tr></thead><tbody id="backups-body"></tbody></table><div class="empty" id="backups-empty" hidden>暂无数据备份</div></div><div class="message" id="backups-message" role="status"></div>
+      </section>
+    </main>
+  </div>
+  <div class="overlay" id="channel-overlay" hidden>
+    <form class="dialog" id="channel-form" role="dialog" aria-modal="true" aria-labelledby="channel-title">
+      <div class="dialog-head"><h2 id="channel-title">添加渠道</h2><button class="icon-button" type="button" data-close="channel-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div>
+      <input type="hidden" id="channel-index" value="-1">
+      <div class="form-grid">
+        <label>渠道名称<input id="channel-name" required maxlength="80"></label>
+        <label>默认协议<select id="channel-provider"><option value="agnes">Agnes</option><option value="openai_video">OpenAI 兼容视频</option></select></label>
+        <label class="wide">Base URL<input id="channel-base" type="url" required placeholder="https://host.example/v1"></label>
+        <div class="wide"><div class="between"><h3>模型</h3><button id="add-model-row" class="icon-button" type="button" aria-label="添加模型" title="添加模型"><span data-icon="plus"></span></button></div><div id="channel-model-rows" class="model-list"></div></div>
+        <textarea id="channel-models" hidden></textarea><textarea id="channel-model-providers" hidden></textarea>
+        <label class="wide">API Key<textarea id="channel-key" autocomplete="new-password" placeholder="每行一个 Key"></textarea><span class="field-note" id="channel-key-state"></span></label>
+        <label>代理 URL<input id="channel-proxy" type="url" placeholder="http://127.0.0.1:7890"></label>
+        <label>轮询间隔（秒）<input id="channel-poll" type="number" min="1" max="30" value="5"></label>
+        <label>请求超时（秒）<input id="channel-timeout" type="number" min="30" max="1800" value="600"></label>
+        <label class="check-row"><input id="channel-enabled" type="checkbox" role="switch" checked>启用渠道</label>
+        <details class="wide"><summary>默认生成参数</summary><label>扩展参数 JSON<textarea id="channel-model-extra" placeholder='{"quality":"1080P"}'></textarea></label></details>
+      </div><div class="message" id="channel-message" role="status"></div><div class="dialog-actions"><button type="button" data-close="channel-overlay">取消</button><button class="primary" type="submit"><span data-icon="save"></span>保存渠道</button></div>
+    </form>
+  </div>
+  <div class="overlay" id="player-overlay" hidden><div class="dialog player-dialog" role="dialog" aria-modal="true" aria-label="视频结果"><div class="dialog-head"><h2>视频结果</h2><button class="icon-button" type="button" data-close="player-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div id="player-message" class="message" role="status"></div><video id="video-player" controls playsinline preload="metadata"></video></div></div>
+  <div class="modal-mask" id="selectPickerModal" role="dialog" aria-modal="true" aria-labelledby="selectPickerTitle"><div class="modal select-picker-modal"><div class="modal-head"><h3 id="selectPickerTitle">选择选项</h3><button id="selectPickerClose" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div class="modal-body"><input id="selectPickerSearch" type="search" placeholder="搜索选项" aria-label="搜索选项"><div id="selectPickerOptions" class="select-picker-options"></div></div></div></div>
+  <script>
+<!-- dashboard-source: icons.js -->
+<!-- dashboard-source: dashboard_transport.js -->
+<!-- dashboard-source: generation_form.js -->
+<!-- dashboard-source: channel_editor.js -->
+<!-- dashboard-source: runtime.js -->
+  </script>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const escapeHtml = value => String(value || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+<!-- dashboard-source: select_picker.js -->
+    })();
+<!-- dashboard-source: mobile_navigation.js -->
+  </script>
+</body>
+</html>

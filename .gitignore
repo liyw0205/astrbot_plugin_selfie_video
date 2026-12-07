@@ -6,3 +6,6 @@ htmlcov/
 .venv/
 venv/
 docs/
+.ai-memory/
+node_modules/
+test-results/

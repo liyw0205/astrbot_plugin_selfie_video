@@ -34,12 +34,15 @@ class VideoWebServer:
         self.app.config["MAX_CONTENT_LENGTH"] = MAX_ARCHIVE_BYTES + 1024 * 1024
         self._server: BaseWSGIServer | None = None
         self._thread: threading.Thread | None = None
+        self._dashboard_auth_marker = object()
         self._register_routes()
 
     def _token(self) -> str:
         return str(self.plugin.get_settings_snapshot().get("web", {}).get("token") or "")
 
     def _authorized(self) -> bool:
+        if request.environ.get("selfie_video.dashboard_auth") is self._dashboard_auth_marker:
+            return True
         expected = self._token()
         supplied = str(request.headers.get("Authorization") or "")
         if supplied.lower().startswith("bearer "):
@@ -47,6 +50,17 @@ class VideoWebServer:
         else:
             supplied = str(request.headers.get("X-Web-Token") or "")
         return bool(expected) and hmac.compare_digest(expected, supplied)
+
+    def dispatch_dashboard(self, method: str, path: str, *, payload: Any = None, query: Any = None):
+        with self.app.test_request_context(
+            path, method=method, json=payload, query_string=query,
+            environ_overrides={"selfie_video.dashboard_auth": self._dashboard_auth_marker},
+        ):
+            response = self.app.full_dispatch_request()
+            try:
+                return response.get_json(), response.status_code
+            finally:
+                response.close()
 
     def _require_auth(self):
         if not self._authorized():

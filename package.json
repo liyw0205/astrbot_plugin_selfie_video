@@ -1,0 +1,13 @@
+{
+  "name": "astrbot-plugin-selfie-video-dashboard",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test:dashboard": "node scripts/run_dashboard_smoke.js"
+  },
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}

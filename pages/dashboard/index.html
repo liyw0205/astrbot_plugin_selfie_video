@@ -3,235 +3,568 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Selfie Video 视频管理</title>
+  <link rel="icon" href="data:,">
+  <title>Selfie Video 管理面板</title>
+  <script>if (window.parent !== window || window.AstrBotPluginPage) document.documentElement.classList.add('embedded-dashboard');</script>
   <style>
-    :root {
-      color-scheme: light;
-      --ink: #18201d;
-      --muted: #65706b;
-      --line: #d9dfdc;
-      --surface: #ffffff;
-      --ground: #f3f6f4;
-      --green: #247858;
-      --green-dark: #16563d;
-      --red: #a33d35;
-      --amber: #a65c12;
-      font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
-    }
-    * { box-sizing: border-box; }
-    body { margin: 0; color: var(--ink); background: var(--ground); }
-    button, input, select, textarea { font: inherit; }
-    button { min-height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--surface); color: var(--ink); cursor: pointer; }
-    button:hover { border-color: #8ca69a; }
-    button.primary { background: var(--green); border-color: var(--green); color: white; }
-    button.primary:hover { background: var(--green-dark); }
-    button.danger { color: var(--red); }
-    button:disabled { cursor: wait; opacity: .65; }
-    input, select, textarea { width: 100%; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; background: white; color: var(--ink); }
-    textarea { min-height: 84px; resize: vertical; }
-    label { display: grid; gap: 5px; color: #35423c; font-size: 13px; }
-    .shell { max-width: 1180px; margin: 0 auto; padding: 0 22px 36px; }
-    header { min-height: 62px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-bottom: 1px solid var(--line); }
-    .brand { display: flex; align-items: baseline; gap: 10px; font-weight: 700; }
-    .brand small { color: var(--muted); font-weight: 400; }
-    .connection { color: var(--muted); font-size: 12px; }
-    nav { display: flex; gap: 4px; padding: 14px 0 0; border-bottom: 1px solid var(--line); }
-    nav button { min-height: 38px; border: 0; border-radius: 4px 4px 0 0; color: var(--muted); }
-    nav button[aria-selected="true"] { color: var(--green-dark); background: #e5efe9; font-weight: 650; }
-    main { padding-top: 20px; }
-    .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
-    h1 { margin: 0; font-size: 22px; line-height: 1.25; }
-    h2 { margin: 0; font-size: 16px; }
-    p { margin: 5px 0 0; color: var(--muted); }
-    .table-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
-    table { width: 100%; border-collapse: collapse; text-align: left; }
-    th, td { padding: 11px 12px; border-bottom: 1px solid #e9eeeb; vertical-align: top; }
-    th { color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap; background: #f8faf9; }
-    tr:last-child td { border-bottom: 0; }
-    td.actions { white-space: nowrap; text-align: right; }
-    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; overflow-wrap: anywhere; }
-    .muted { color: var(--muted); }
-    .status { display: inline-block; padding: 2px 7px; border-radius: 3px; background: #edf1ef; color: #47534d; white-space: nowrap; }
-    .status.succeeded { color: var(--green-dark); background: #e6f2eb; }
-    .status.failed, .status.cancelled { color: var(--red); background: #f7e9e7; }
-    .status.running { color: #80500f; background: #f8efdc; }
-    .empty { padding: 28px 14px; color: var(--muted); text-align: center; }
-    .settings-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 900px; }
-    .settings-actions { margin-top: 16px; }
-    .hint { font-size: 12px; color: var(--muted); }
-    .message { min-height: 22px; margin-top: 10px; color: var(--muted); }
-    .message.error { color: var(--red); }
-    .overlay { position: fixed; inset: 0; display: grid; place-items: center; padding: 18px; background: #10171499; z-index: 5; }
-    .overlay[hidden], [hidden] { display: none !important; }
-    .dialog { width: min(660px, 100%); max-height: min(90vh, 840px); overflow: auto; padding: 20px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); box-shadow: 0 18px 55px #10171433; }
-    .dialog-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
-    .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
-    .form-grid .wide { grid-column: 1 / -1; }
-    .check-row { display: flex; align-items: center; gap: 8px; min-height: 38px; }
-    .check-row input { width: 16px; min-height: 16px; }
-    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
-    .login { width: min(420px, calc(100% - 32px)); margin: 12vh auto 0; padding: 22px; background: white; border: 1px solid var(--line); border-radius: 5px; }
-    .login h1 { margin-bottom: 16px; }
-    .login form { display: grid; gap: 12px; }
-    video { width: 100%; max-height: 72vh; background: #111; }
-    .test-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(250px, 3fr) 100px auto; gap: 10px; align-items: end; margin-bottom: 14px; }
-    .test-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-    .job-filters { display: flex; align-items: end; gap: 10px; margin: 16px 0 10px; }
-    .job-filters label { min-width: 180px; }
-    .job-filters label.search { flex: 1; }
-    .backup-upload { display: grid; grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 2fr); gap: 10px; align-items: end; margin: 16px 0; }
-    .backup-upload input[type="file"] { padding: 5px; }
-    @media (max-width: 760px) {
-      .shell { padding: 0 14px 28px; }
-      header { min-height: 56px; }
-      .brand small, .connection { display: none; }
-      .settings-grid { grid-template-columns: 1fr 1fr; }
-      .test-row { grid-template-columns: 1fr 1fr; }
-      .test-row label:nth-child(2) { grid-column: 1 / -1; }
-      .test-row button { width: 100%; }
-      .test-actions { grid-column: 1 / -1; }
-      .job-filters { align-items: stretch; flex-direction: column; }
-      .job-filters label { min-width: 0; }
-      .backup-upload { grid-template-columns: 1fr auto; }
-      .backup-upload .message { grid-column: 1 / -1; }
-      th, td { padding: 9px 8px; }
-    }
-    @media (max-width: 460px) {
-      .settings-grid, .form-grid { grid-template-columns: 1fr; }
-      .form-grid .wide { grid-column: auto; }
-      h1 { font-size: 19px; }
-      .toolbar > button { width: 100%; }
-    }
+/* Shared Selfie dashboard shell, channel rows and picker conventions. */
+:root {
+  color-scheme: light;
+  --bg: #f4f5f9; --panel: #fff; --panel-soft: #f7f7fc;
+  --line: #e6e7ef; --line-strong: #d9dbe7; --muted: #6f7282;
+  --text: #1a1b27; --text-secondary: #6f7282;
+  --primary: #3c96ca; --primary-strong: #247dac; --primary-weak: #edf5fb;
+  --danger: #b8423a; --ok: #21856c;
+  font: 14px/1.5 system-ui, -apple-system, "Microsoft YaHei", sans-serif;
+}
+* { box-sizing: border-box; letter-spacing: 0; }
+body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+[hidden] { display: none !important; }
+button, input, select, textarea { font: inherit; }
+button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; }
+button:hover { border-color: #9bb9ca; background: var(--panel-soft); }
+button.primary { background: var(--primary-weak); border-color: #bfddec; color: #216286; font-weight: 600; }
+button.primary:hover { background: #dceefa; }
+button.danger { background: #fff1f0; border-color: #efd0cd; color: var(--danger); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 2px; }
+[data-icon] { display: inline-flex; flex: 0 0 auto; }
+[data-icon] svg { display: block; width: 18px; height: 18px; }
+.icon-button { width: 38px; height: 38px; flex: 0 0 38px; padding: 8px; }
+input, select, textarea { display: block; width: 100%; min-width: 0; min-height: 38px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: 6px; background: #fff; color: var(--text); }
+textarea { resize: vertical; min-height: 76px; }
+label { display: grid; gap: 6px; min-width: 0; color: var(--text-secondary); font-size: 14px; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 16px; line-height: 24px; }
+h2 { font-size: 20px; line-height: 28px; font-weight: 650; }
+h3 { font-size: 14px; line-height: 20px; font-weight: 650; }
+p { color: var(--muted); }
+.header-sub { font-size: 12px; }
+.header-brand { display: flex; gap: 12px; align-items: center; padding: 0 8px 24px; border-bottom: 1px solid var(--line); }
+.header-logo { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 8px; background: var(--primary-weak); color: var(--primary-strong); }
+header.app-shell { position: fixed; inset: 0 auto 0 0; z-index: 20; display: flex; flex-direction: column; gap: 24px; width: 224px; height: 100dvh; overflow-y: auto; padding: 24px 14px; background: var(--panel); border-right: 1px solid var(--line); }
+.page-nav { display: grid; gap: 6px; }
+.page-nav button { justify-content: flex-start; min-height: 44px; padding: 10px 12px; border-color: transparent; color: var(--text-secondary); }
+.page-nav button.active { background: #eef0ff; color: #434ca4; border-color: #d5d9f4; font-weight: 650; }
+.topline { display: grid; gap: 6px; margin-top: auto; padding: 16px 8px 0; border-top: 1px solid var(--line); }
+.topline button { justify-content: flex-start; border-color: transparent; color: var(--text-secondary); }
+.connection { display: inline-flex; align-items: center; gap: 8px; color: var(--ok); font-size: 12px; padding: 4px 10px; }
+.connection::before { content: ''; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+main.app-shell { max-width: 1600px; padding: 24px 36px 44px; margin-left: 224px; }
+main.app-shell * { min-width: 0; }
+.workspace-heading { display: flex; align-items: center; gap: 12px; min-height: 42px; margin-bottom: 24px; color: var(--muted); font-size: 12px; }
+.workspace-name { margin-left: auto; color: var(--text-secondary); }
+main > section { padding: 24px 0; border-top: 1px solid var(--line); }
+.toolbar, .between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+.toolbar { margin-bottom: 24px; }
+.pill, .status { display: inline-flex; align-items: center; padding: 4px 8px; border-radius: 4px; font-size: 12px; line-height: 16px; background: #eceff3; color: #54606a; overflow-wrap: anywhere; }
+.pill { background: #edf5fb; color: #216286; }
+.status.succeeded { color: #167058; background: #e6f5ee; }
+.status.failed, .status.cancelled { color: var(--danger); background: #fff0ee; }
+.status.running { color: #8b651b; background: #fff5dc; }
+.status.queued { color: #434ca4; background: #eef0ff; }
+.generation-layout { display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 32px; }
+.generation-main, .generation-options { display: grid; align-content: start; gap: 20px; }
+.generation-options { border-left: 1px solid var(--line); padding-left: 24px; }
+.generation-options label { font-size: 12px; }
+.segmented { display: flex; gap: 4px; padding: 4px; background: #e9edf2; border-radius: 6px; }
+.segmented button { flex: 1; padding: 8px; border: 0; background: transparent; color: var(--text-secondary); font-size: 14px; }
+.segmented button[aria-pressed="true"] { background: white; color: var(--primary-strong); box-shadow: 0 1px 4px #1a1b2710; }
+.segmented button:disabled { display: none; }
+.form-grid, .settings-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.settings-grid { max-width: 960px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.wide { grid-column: 1 / -1; }
+.check-row { display: flex; align-items: center; gap: 10px; min-height: 38px; }
+.check-row input { width: 18px; min-height: 18px; margin: 0; accent-color: var(--primary); }
+.field-note { color: var(--muted); font-size: 12px; }
+.message { min-height: 20px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.message:empty { min-height: 0; }
+.message.error { color: var(--danger); }
+.latest-task { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; border-top: 1px solid var(--line); margin-top: 24px; padding-top: 16px; }
+.latest-task strong { font-size: 12px; font-family: ui-monospace, monospace; }
+.latest-task button { margin-left: auto; }
+.channel-list { display: grid; gap: 12px; }
+.channel-card { background: white; border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.channel-heading { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.channel-heading strong { overflow-wrap: anywhere; }
+.channel-heading .channel-actions { display: flex; gap: 6px; margin-left: auto; }
+.channel-address { font-family: ui-monospace, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.channel-models { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.model-chip { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 4px 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-soft); font-size: 12px; overflow-wrap: anywhere; }
+.model-chip small { color: var(--muted); }
+.channel-state-toggle { margin-left: auto; }
+.model-list { display: grid; gap: 8px; margin-top: 10px; }
+.model-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 142px 38px; gap: 8px; align-items: center; }
+.model-row input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--primary); }
+.model-row select { font-size: 12px; }
+.table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: white; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: 12px; }
+th, td { padding: 12px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; background: var(--panel-soft); white-space: nowrap; }
+td { overflow-wrap: anywhere; }
+tr:last-child td { border-bottom: 0; }
+td:nth-child(3) { max-width: 300px; }
+td.actions { white-space: nowrap; text-align: right; }
+.mono { font-family: ui-monospace, monospace; font-size: 12px; }
+.muted { color: var(--muted); }
+.empty { padding: 36px 12px; text-align: center; color: var(--muted); }
+.job-filters { display: flex; align-items: end; gap: 12px; margin-bottom: 16px; }
+.job-filters label { min-width: 180px; }
+.job-filters .search { flex: 1; }
+.pagination { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 16px; color: var(--muted); font-size: 12px; }
+.backup-upload { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-bottom: 24px; }
+.backup-upload input[type="file"] { padding: 6px; }
+.backup-upload label { flex: 1; }
+.overlay, .modal-mask { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: #16182366; }
+.modal-mask { display: none; }
+.modal-mask.show { display: grid; }
+.dialog, .modal { width: min(720px, 100%); max-height: calc(100dvh - 32px); overflow: auto; padding: 24px; border: 1px solid var(--line); border-radius: 8px; background: white; box-shadow: 0 24px 70px #2a2b422e; }
+.dialog-head, .modal-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.generation-actions { margin-top: 0; }
+details { border-top: 1px solid var(--line); padding-top: 12px; }
+summary { cursor: pointer; color: var(--text-secondary); font-size: 12px; }
+details label { margin-top: 12px; }
+.player-dialog { width: min(960px, 100%); }
+video { display: block; width: 100%; max-height: 70dvh; aspect-ratio: 16 / 9; object-fit: contain; background: #101010; }
+.login-page { display: grid; place-items: center; min-height: 100dvh; padding: 24px; }
+.login-box { width: min(420px, 100%); padding: 28px; border: 1px solid var(--line); border-radius: 8px; background: white; }
+.login-box h1 { margin: 28px 0 20px; font-size: 20px; line-height: 28px; }
+.login-brand { display: flex; align-items: center; gap: 10px; color: var(--primary-strong); }
+.login-box form { display: grid; gap: 16px; }
+html.embedded-dashboard #login-form > label,
+html.embedded-dashboard #login-form > button,
+html.embedded-dashboard #logout-button { display: none; }
+.sidebar-backdrop { display: none; position: fixed; inset: 0; z-index: 15; background: #16182357; }
+.sidebar-logo-menu { display: none; position: fixed; left: 12px; top: 16px; z-index: 21; width: 42px; height: 42px; background: white; }
+.bento-mobile-menu { display: none; }
+#selectPickerModal { z-index: 2100; }
+#selectPickerModal .select-picker-modal { display: flex; flex-direction: column; width: min(480px, 100%); height: min(520px, calc(100dvh - 32px)); }
+.select-picker-modal .modal-body { flex: 1; overflow: auto; min-height: 0; overscroll-behavior: contain; }
+.select-picker-options { display: grid; gap: 6px; margin-top: 12px; }
+#selectPickerOptions button.secondary { width: 100%; display: flex; justify-content: space-between; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+#selectPickerOptions button.secondary[aria-pressed="true"] { border-color: #2563eb; color: #2563eb; }
+.select-picker-group { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
+@media (max-width: 1180px) {
+  header.app-shell { transform: translateX(-100%); transition: transform .2s ease; }
+  header.app-shell.mobile-open { transform: translateX(0); }
+  body.sidebar-open { overflow: hidden; }
+  body.sidebar-open .sidebar-backdrop { display: block; }
+  main.app-shell { margin-left: 0; padding: 20px 24px 36px; }
+  .bento-mobile-menu { display: inline-flex; }
+  body.authed:not(.sidebar-open) .sidebar-logo-menu:not([hidden]) { display: inline-flex; }
+}
+@media (max-width: 760px) {
+  main.app-shell { padding: 16px 16px 28px; }
+  .generation-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .generation-options { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+  .generation-options h3, .generation-options details { grid-column: 1 / -1; }
+  .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .job-filters { flex-wrap: wrap; }
+  .job-filters label { min-width: 0; flex: 1; }
+  main.app-shell table { min-width: 680px; }
+  .channel-heading { flex-wrap: wrap; }
+  .dialog, .modal { padding: 16px; }
+}
+@media (max-width: 460px) {
+  .settings-grid, .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .model-row { grid-template-columns: 18px minmax(0, 1fr) 38px; }
+  .model-row select { grid-column: 2; grid-row: 2; }
+  .model-row .icon-button { grid-column: 3; grid-row: 1; }
+  .channel-state-toggle { margin-left: 0; }
+  .segmented button { padding: 8px 4px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   </style>
 </head>
 <body>
-  <section class="login" id="login-view">
-    <h1>Selfie Video</h1>
-    <form id="login-form">
-      <label>管理端地址<input id="api-base-input" type="url" autocomplete="url" required></label>
-      <label>管理 Token<input id="token-input" type="password" autocomplete="current-password" required></label>
-      <button class="primary" type="submit">连接管理面板</button>
-      <div class="message" id="login-message" role="status"></div>
-    </form>
+  <section class="login-page" id="login-view">
+    <div class="login-box">
+      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <h1>管理登录</h1>
+      <form id="login-form">
+        <label>管理端地址<input id="api-base-input" type="url" autocomplete="url" required></label>
+        <label>管理口令<input id="token-input" type="password" autocomplete="current-password" required></label>
+        <button class="primary" type="submit">进入</button>
+        <div class="message" id="login-message" role="status"></div>
+      </form>
+    </div>
   </section>
-
-  <div class="shell" id="app-view" hidden>
-    <header>
-      <div class="brand">Selfie Video <small>视频生成管理</small></div>
-      <div class="connection" id="connection-state">已连接</div>
-      <button id="logout-button" type="button">退出</button>
+  <div id="app-view" hidden>
+    <header class="app-shell">
+      <div class="header-brand"><span class="header-logo" data-icon="clapperboard"></span><div><h1>Selfie Video</h1><p class="header-sub">视频生成管理</p></div></div>
+      <nav class="page-nav" aria-label="主导航">
+        <button type="button" data-tab="test" class="active" aria-selected="true"><span data-icon="video"></span>视频生成</button>
+        <button type="button" data-tab="channels" aria-selected="false"><span data-icon="workflow"></span>模型渠道</button>
+        <button type="button" data-tab="jobs" aria-selected="false"><span data-icon="list-video"></span>任务与记录</button>
+        <button type="button" data-tab="settings" aria-selected="false"><span data-icon="settings"></span>生成设置</button>
+        <button type="button" data-tab="backups" aria-selected="false"><span data-icon="database-backup"></span>数据备份</button>
+      </nav>
+      <div class="topline"><span class="connection" id="connection-state">已连接</span><button id="reload-all" type="button"><span data-icon="refresh-cw"></span>刷新数据</button><button id="logout-button" type="button"><span data-icon="log-out"></span>退出</button></div>
     </header>
-    <nav aria-label="主导航">
-      <button type="button" data-tab="channels" aria-selected="true">渠道与模型</button>
-      <button type="button" data-tab="jobs" aria-selected="false">任务与记录</button>
-      <button type="button" data-tab="settings" aria-selected="false">生成设置</button>
-      <button type="button" data-tab="backups" aria-selected="false">备份</button>
-    </nav>
-
-    <main>
-      <section id="panel-channels">
-        <div class="toolbar">
-          <div><h1>视频渠道</h1><p>协议显式选择；保存时留空密钥会保留当前值。</p></div>
-          <button class="primary" id="add-channel" type="button">添加渠道</button>
-        </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>名称</th><th>协议</th><th>Base URL</th><th>模型</th><th>密钥</th><th>状态</th><th></th></tr></thead>
-          <tbody id="channels-body"></tbody>
-        </table><div class="empty" id="channels-empty" hidden>还没有配置视频渠道。</div></div>
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+    <button id="sidebarLogoMenu" class="sidebar-logo-menu icon-button" type="button" aria-label="打开导航" title="打开导航" hidden><span data-icon="menu"></span></button>
+    <main class="app-shell">
+      <div class="workspace-heading"><button id="bentoMobileMenu" class="icon-button bento-mobile-menu" type="button" aria-label="打开导航" title="打开导航"><span data-icon="menu"></span></button><span>创作空间</span><span class="workspace-name">Selfie Video</span></div>
+      <section id="panel-test">
+        <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
+        <form id="generation-form">
+          <div class="generation-layout">
+            <div class="generation-main">
+              <label>渠道 / 模型<select id="test-target" required></select></label>
+              <div id="generation-modes" class="segmented" role="group" aria-label="生成模式">
+                <button type="button" data-mode="text" aria-pressed="true">文生视频</button>
+                <button type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
+                <button type="button" data-mode="reference" aria-pressed="false">参考媒体</button>
+              </div>
+              <label>提示词<textarea id="test-prompt" maxlength="4000" rows="7" required placeholder="镜头、主体与动作"></textarea></label>
+              <div id="keyframe-fields" class="form-grid" hidden>
+                <label>首帧 URL<input id="test-first-frame" type="url" placeholder="https://..."></label>
+                <label>尾帧 URL<input id="test-last-frame" type="url" placeholder="https://..."></label>
+              </div>
+              <div id="reference-fields" class="form-grid" hidden>
+                <label class="wide">图片参考 URL<textarea id="test-images" rows="3" placeholder="https://..."></textarea></label>
+                <label id="audio-reference-field">音频参考 URL<textarea id="test-audios" rows="3" placeholder="https://..."></textarea></label>
+                <label id="video-reference-field">视频参考 URL<textarea id="test-videos" rows="3" placeholder="https://..."></textarea></label>
+              </div>
+              <div class="dialog-actions generation-actions"><button id="probe-button" type="button" title="读取上游模型目录">检查能力</button><button id="test-button" class="primary" type="submit"><span data-icon="clapperboard"></span>生成视频</button></div>
+              <div class="message" id="generation-message" role="status"></div>
+            </div>
+            <div class="generation-options">
+              <h3>生成参数</h3>
+              <label>时长（秒）<input id="test-duration" type="number" min="1" max="60" value="5" required></label>
+              <label>画幅<select id="test-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select></label>
+              <label id="quality-field">清晰度<select id="test-quality"><option value="720P">720P</option></select></label>
+              <label>种子<input id="test-seed" type="number" min="0" max="2147483647" placeholder="随机"></label>
+              <label>负面提示词<textarea id="test-negative" rows="3"></textarea></label>
+              <details id="v20-options"><summary>帧参数</summary><label>帧率<input id="test-fps" type="number" min="1" max="60" value="24"></label><label>推理步数<input id="test-steps" type="number" min="1" max="200" placeholder="默认"></label></details>
+            </div>
+          </div>
+        </form>
+        <div id="latest-task" class="latest-task" hidden><strong id="latest-task-id"></strong><span id="latest-task-status" class="status"></span><button id="latest-task-view" class="secondary" type="button">查看任务</button></div>
+      </section>
+      <section id="panel-channels" hidden>
+        <div class="toolbar"><h2>模型渠道</h2><button class="primary" id="add-channel" type="button"><span data-icon="plus"></span>添加渠道</button></div>
+        <div id="channelList" class="channel-list"></div>
+        <div class="empty" id="channels-empty" hidden>暂无视频渠道</div>
         <div class="message" id="config-message" role="status"></div>
       </section>
-
       <section id="panel-jobs" hidden>
-        <div class="toolbar"><div><h1>生成任务与记录</h1><p>任务完成后可播放、下载或重新提交。</p></div><button id="refresh-jobs" type="button">刷新</button></div>
-        <div class="test-row">
-          <label>渠道 / 模型<select id="test-target"></select></label>
-          <label>测试提示词<input id="test-prompt" value="一段平稳的电影镜头，光线自然" maxlength="2000"></label>
-          <label>时长（秒）<input id="test-duration" type="number" min="1" max="60" value="5"></label>
-          <div class="test-actions">
-            <button id="probe-button" type="button" title="只读取模型目录，不提交视频生成任务">检查能力</button>
-            <button class="primary" id="test-button" type="button">生成测试</button>
-          </div>
-        </div>
-        <p class="hint">检查能力只读取模型目录；生成测试会创建真实上游任务并可能计费。创建超时不会自动重提。</p>
-        <div class="job-filters">
-          <label>状态<select id="job-status"><option value="">全部状态</option><option value="queued">排队中</option><option value="running">生成中</option><option value="succeeded">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></label>
-          <label class="search">搜索<input id="job-search" type="search" maxlength="160" placeholder="任务号、提示词、渠道或模型"></label>
-          <button id="clear-job-filter" type="button">清除筛选</button>
-        </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>任务号</th><th>状态</th><th>提示词</th><th>渠道 / 模型</th><th>更新时间</th><th></th></tr></thead>
-          <tbody id="jobs-body"></tbody>
-        </table><div class="empty" id="jobs-empty" hidden>还没有任务记录。</div></div>
+        <div class="toolbar"><h2>任务与记录</h2><button id="refresh-jobs" class="icon-button" type="button" aria-label="刷新任务" title="刷新任务"><span data-icon="refresh-cw"></span></button></div>
+        <div class="job-filters"><label>状态<select id="job-status"><option value="">全部状态</option><option value="queued">排队中</option><option value="running">生成中</option><option value="succeeded">已完成</option><option value="failed">失败</option><option value="cancelled">已取消</option></select></label><label class="search">搜索<input id="job-search" type="search" maxlength="160" placeholder="任务号、提示词、渠道或模型"></label><button id="clear-job-filter" class="icon-button" type="button" aria-label="清除筛选" title="清除筛选"><span data-icon="x"></span></button></div>
+        <div class="table-wrap"><table><thead><tr><th>任务号</th><th>状态</th><th>提示词</th><th>渠道 / 模型</th><th>更新时间</th><th></th></tr></thead><tbody id="jobs-body"></tbody></table><div class="empty" id="jobs-empty" hidden>暂无任务记录</div></div>
+        <div class="pagination"><button id="jobs-prev" class="icon-button" type="button" aria-label="上一页" title="上一页"><span data-icon="arrow-left"></span></button><span id="jobs-page">第 1 页</span><button id="jobs-next" class="icon-button" type="button" aria-label="下一页" title="下一页"><span data-icon="arrow-right"></span></button></div>
         <div class="message" id="jobs-message" role="status"></div>
       </section>
-
       <section id="panel-settings" hidden>
-        <div class="toolbar"><div><h1>生成默认值</h1><p>应用于聊天指令和 Web 测试。</p></div></div>
+        <div class="toolbar"><h2>生成设置</h2><button class="primary icon-button" id="save-settings" type="button" aria-label="保存设置" title="保存设置"><span data-icon="save"></span></button></div>
         <div class="settings-grid">
+          <label class="check-row wide"><input id="setting-enabled" type="checkbox" role="switch">启用视频生成</label>
           <label>默认时长（秒）<input id="setting-duration" type="number" min="1" max="60"></label>
           <label>并发任务数<input id="setting-concurrency" type="number" min="1" max="5"></label>
           <label>待处理任务上限<input id="setting-queue-limit" type="number" min="1" max="1000"></label>
           <label>单用户提交间隔（秒）<input id="setting-cooldown" type="number" min="0" max="86400"></label>
           <label>全局超时（秒）<input id="setting-timeout" type="number" min="30" max="1800"></label>
           <label>轮询间隔（秒）<input id="setting-poll" type="number" min="1" max="30"></label>
-          <label>视频下载上限（MiB）<input id="setting-download" type="number" min="1" max="2048"></label>
+          <label>下载上限（MiB）<input id="setting-download" type="number" min="1" max="2048"></label>
           <label>保留最近视频数<input id="setting-retention" type="number" min="1" max="10000"></label>
-          <label class="check-row"><input id="setting-enabled" type="checkbox">启用视频生成</label>
-          <label class="wide">模型优先级（每行填写 `渠道名/模型名`）<textarea id="setting-priority"></textarea></label>
-          <label class="wide">允许使用的账号（逗号或换行分隔；留空允许所有账号）<textarea id="setting-usable-users"></textarea></label>
-          <label class="wide">禁止使用的账号（逗号或换行分隔）<textarea id="setting-blocked-users"></textarea></label>
-        </div>
-        <div class="settings-actions"><button class="primary" id="save-settings" type="button">保存设置</button><span class="message" id="settings-message" role="status"></span></div>
+          <label class="wide">模型优先级<textarea id="setting-priority" placeholder="渠道名/模型名"></textarea></label>
+          <label>允许账号<textarea id="setting-usable-users"></textarea></label><label>禁止账号<textarea id="setting-blocked-users"></textarea></label>
+        </div><div class="message" id="settings-message" role="status"></div>
       </section>
-
       <section id="panel-backups" hidden>
-        <div class="toolbar">
-          <div><h1>视频数据备份</h1><p>包含任务记录与关联 MP4，不含插件配置和密钥。恢复会在插件启动时替换这些数据，需重启生效。</p></div>
-          <button class="primary" id="create-backup" type="button">创建备份</button>
-        </div>
-        <div class="backup-upload">
-          <label>从 ZIP 恢复<input id="backup-file" type="file" accept=".zip,application/zip"></label>
-          <button id="restore-upload" type="button">准备恢复</button>
-          <span id="restore-state" class="message" role="status"></span>
-        </div>
-        <div class="table-wrap"><table>
-          <thead><tr><th>备份编号</th><th>创建时间</th><th>大小</th><th></th></tr></thead>
-          <tbody id="backups-body"></tbody>
-        </table><div class="empty" id="backups-empty" hidden>还没有视频数据备份。</div></div>
-        <div class="message" id="backups-message" role="status"></div>
+        <div class="toolbar"><h2>数据备份</h2><button class="primary" id="create-backup" type="button"><span data-icon="plus"></span>创建备份</button></div>
+        <div class="backup-upload"><label>从 ZIP 恢复<input id="backup-file" type="file" accept=".zip,application/zip"></label><button id="restore-upload" type="button">准备恢复</button><span id="restore-state" class="message" role="status"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>备份编号</th><th>创建时间</th><th>大小</th><th></th></tr></thead><tbody id="backups-body"></tbody></table><div class="empty" id="backups-empty" hidden>暂无数据备份</div></div><div class="message" id="backups-message" role="status"></div>
       </section>
     </main>
   </div>
-
   <div class="overlay" id="channel-overlay" hidden>
-    <form class="dialog" id="channel-form">
-      <div class="dialog-head"><h2 id="channel-title">添加视频渠道</h2><button type="button" data-close="channel-overlay" aria-label="关闭">关闭</button></div>
+    <form class="dialog" id="channel-form" role="dialog" aria-modal="true" aria-labelledby="channel-title">
+      <div class="dialog-head"><h2 id="channel-title">添加渠道</h2><button class="icon-button" type="button" data-close="channel-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div>
       <input type="hidden" id="channel-index" value="-1">
       <div class="form-grid">
         <label>渠道名称<input id="channel-name" required maxlength="80"></label>
-        <label>协议<select id="channel-provider"><option value="agnes">Agnes</option><option value="openai_video">OpenAI 兼容视频</option></select></label>
+        <label>默认协议<select id="channel-provider"><option value="agnes">Agnes</option><option value="openai_video">OpenAI 兼容视频</option></select></label>
         <label class="wide">Base URL<input id="channel-base" type="url" required placeholder="https://host.example/v1"></label>
-        <label class="wide">模型（多模型每行一个）<textarea id="channel-models" required placeholder="agnes-video-2.0"></textarea></label>
-        <label class="wide">逐模型协议覆盖（可选 JSON）<textarea id="channel-model-providers" placeholder='{"model-name":"agnes"}'></textarea></label>
-        <label class="wide">API Key（每行一个）<textarea id="channel-key" autocomplete="new-password" placeholder="新渠道填写；已有密钥留空表示保留"></textarea></label>
-        <label>代理 URL（可选）<input id="channel-proxy" type="url" placeholder="http://127.0.0.1:7890"></label>
+        <div class="wide"><div class="between"><h3>模型</h3><button id="add-model-row" class="icon-button" type="button" aria-label="添加模型" title="添加模型"><span data-icon="plus"></span></button></div><div id="channel-model-rows" class="model-list"></div></div>
+        <textarea id="channel-models" hidden></textarea><textarea id="channel-model-providers" hidden></textarea>
+        <label class="wide">API Key<textarea id="channel-key" autocomplete="new-password" placeholder="每行一个 Key"></textarea><span class="field-note" id="channel-key-state"></span></label>
+        <label>代理 URL<input id="channel-proxy" type="url" placeholder="http://127.0.0.1:7890"></label>
         <label>轮询间隔（秒）<input id="channel-poll" type="number" min="1" max="30" value="5"></label>
-        <label class="check-row"><input id="channel-enabled" type="checkbox" checked>启用渠道</label>
-      </div>
-      <div class="message" id="channel-message" role="status"></div>
-      <div class="dialog-actions"><button type="button" data-close="channel-overlay">取消</button><button class="primary" type="submit">保存渠道</button></div>
+        <label>请求超时（秒）<input id="channel-timeout" type="number" min="30" max="1800" value="600"></label>
+        <label class="check-row"><input id="channel-enabled" type="checkbox" role="switch" checked>启用渠道</label>
+        <details class="wide"><summary>默认生成参数</summary><label>扩展参数 JSON<textarea id="channel-model-extra" placeholder='{"quality":"1080P"}'></textarea></label></details>
+      </div><div class="message" id="channel-message" role="status"></div><div class="dialog-actions"><button type="button" data-close="channel-overlay">取消</button><button class="primary" type="submit"><span data-icon="save"></span>保存渠道</button></div>
     </form>
   </div>
-  <div class="overlay" id="player-overlay" hidden>
-    <div class="dialog"><div class="dialog-head"><h2>视频结果</h2><button type="button" data-close="player-overlay">关闭</button></div><video id="video-player" controls playsinline></video></div>
-  </div>
-
+  <div class="overlay" id="player-overlay" hidden><div class="dialog player-dialog" role="dialog" aria-modal="true" aria-label="视频结果"><div class="dialog-head"><h2>视频结果</h2><button class="icon-button" type="button" data-close="player-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div id="player-message" class="message" role="status"></div><video id="video-player" controls playsinline preload="metadata"></video></div></div>
+  <div class="modal-mask" id="selectPickerModal" role="dialog" aria-modal="true" aria-labelledby="selectPickerTitle"><div class="modal select-picker-modal"><div class="modal-head"><h3 id="selectPickerTitle">选择选项</h3><button id="selectPickerClose" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div class="modal-body"><input id="selectPickerSearch" type="search" placeholder="搜索选项" aria-label="搜索选项"><div id="selectPickerOptions" class="select-picker-options"></div></div></div></div>
   <script>
-    (() => {
+// Lucide static 0.468.0 (ISC). See lucide-LICENSE.txt.
+window.selfieIcons = {
+  "video": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-video\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5\" />\n  <rect x=\"2\" y=\"6\" width=\"14\" height=\"12\" rx=\"2\" />\n</svg>",
+  "clapperboard": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-clapperboard\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z\" />\n  <path d=\"m6.2 5.3 3.1 3.9\" />\n  <path d=\"m12.4 3.4 3.1 4\" />\n  <path d=\"M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z\" />\n</svg>",
+  "workflow": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-workflow\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"8\" height=\"8\" x=\"3\" y=\"3\" rx=\"2\" />\n  <path d=\"M7 11v4a2 2 0 0 0 2 2h4\" />\n  <rect width=\"8\" height=\"8\" x=\"13\" y=\"13\" rx=\"2\" />\n</svg>",
+  "list-video": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-list-video\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12 12H3\" />\n  <path d=\"M16 6H3\" />\n  <path d=\"M12 18H3\" />\n  <path d=\"m16 12 5 3-5 3v-6Z\" />\n</svg>",
+  "settings": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-settings\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z\" />\n  <circle cx=\"12\" cy=\"12\" r=\"3\" />\n</svg>",
+  "database-backup": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-database-backup\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <ellipse cx=\"12\" cy=\"5\" rx=\"9\" ry=\"3\" />\n  <path d=\"M3 12a9 3 0 0 0 5 2.69\" />\n  <path d=\"M21 9.3V5\" />\n  <path d=\"M3 5v14a9 3 0 0 0 6.47 2.88\" />\n  <path d=\"M12 12v4h4\" />\n  <path d=\"M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16\" />\n</svg>",
+  "menu": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-menu\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" />\n  <line x1=\"4\" x2=\"20\" y1=\"6\" y2=\"6\" />\n  <line x1=\"4\" x2=\"20\" y1=\"18\" y2=\"18\" />\n</svg>",
+  "x": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-x\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M18 6 6 18\" />\n  <path d=\"m6 6 12 12\" />\n</svg>",
+  "plus": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-plus\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M5 12h14\" />\n  <path d=\"M12 5v14\" />\n</svg>",
+  "pencil": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-pencil\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />\n  <path d=\"m15 5 4 4\" />\n</svg>",
+  "trash-2": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-trash-2\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 6h18\" />\n  <path d=\"M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6\" />\n  <path d=\"M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2\" />\n  <line x1=\"10\" x2=\"10\" y1=\"11\" y2=\"17\" />\n  <line x1=\"14\" x2=\"14\" y1=\"11\" y2=\"17\" />\n</svg>",
+  "refresh-cw": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-refresh-cw\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" />\n  <path d=\"M21 3v5h-5\" />\n  <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" />\n  <path d=\"M8 16H3v5\" />\n</svg>",
+  "log-out": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-log-out\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4\" />\n  <polyline points=\"16 17 21 12 16 7\" />\n  <line x1=\"21\" x2=\"9\" y1=\"12\" y2=\"12\" />\n</svg>",
+  "save": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-save\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z\" />\n  <path d=\"M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7\" />\n  <path d=\"M7 3v4a1 1 0 0 0 1 1h7\" />\n</svg>",
+  "play": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-play\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <polygon points=\"6 3 20 12 6 21 6 3\" />\n</svg>",
+  "download": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-download\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />\n  <polyline points=\"7 10 12 15 17 10\" />\n  <line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\" />\n</svg>",
+  "rotate-ccw": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-rotate-ccw\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" />\n  <path d=\"M3 3v5h5\" />\n</svg>",
+  "square": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-square\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />\n</svg>",
+  "arrow-left": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-arrow-left\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m12 19-7-7 7-7\" />\n  <path d=\"M19 12H5\" />\n</svg>",
+  "arrow-right": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-arrow-right\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M5 12h14\" />\n  <path d=\"m12 5 7 7-7 7\" />\n</svg>",
+  "search": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-search\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <circle cx=\"11\" cy=\"11\" r=\"8\" />\n  <path d=\"m21 21-4.3-4.3\" />\n</svg>",
+  "image": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-image\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" />\n  <circle cx=\"9\" cy=\"9\" r=\"2\" />\n  <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />\n</svg>",
+  "check": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-check\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"M20 6 9 17l-5-5\" />\n</svg>",
+  "chevron-down": "<svg aria-hidden=\"true\"\n  class=\"lucide lucide-chevron-down\"\n  xmlns=\"http://www.w3.org/2000/svg\"\n  width=\"24\"\n  height=\"24\"\n  viewBox=\"0 0 24 24\"\n  fill=\"none\"\n  stroke=\"currentColor\"\n  stroke-width=\"2\"\n  stroke-linecap=\"round\"\n  stroke-linejoin=\"round\"\n>\n  <path d=\"m6 9 6 6 6-6\" />\n</svg>"
+};
+window.renderSelfieIcons = function (root = document) {
+  root.querySelectorAll('[data-icon]').forEach(node => {
+    const svg = window.selfieIcons[node.dataset.icon];
+    if (svg && !node.querySelector('svg')) node.innerHTML = svg;
+  });
+};
+/* AstrBot parent bridge conventions shared with Selfie Image. */
+(() => {
+  const embedded = () => Boolean(window.AstrBotPluginPage) || window.parent !== window || window.location.pathname.startsWith('/api/plugin/page/content/');
+  const bridge = async () => {
+    const started = Date.now();
+    while (!window.AstrBotPluginPage && Date.now() - started < 12000) await new Promise(resolve => setTimeout(resolve, 25));
+    const value = window.AstrBotPluginPage;
+    if (!value) throw new Error('AstrBot 管理页连接未就绪。');
+    if (typeof value.ready === 'function') await value.ready();
+    return value;
+  };
+  const unwrap = raw => {
+    let value = raw;
+    for (let depth = 0; depth < 5; depth++) {
+      if (!value || typeof value !== 'object') return value;
+      if (value.success === false || value.ok === false || value.status === 'error' || value.error) throw new Error(value.error || value.message || '管理操作失败。');
+      if ('data' in value) value = value.data;
+      else return value;
+    }
+    throw new Error('AstrBot 管理接口响应格式无效。');
+  };
+  const endpoint = path => String(path).split('?')[0].replace(/^\/api\//, '').replace(/^\/+/, '');
+  window.videoDashboardTransport = {
+    embedded,
+    async api(path, options = {}) {
+      const client = await bridge();
+      const method = String(options.method || 'GET').toUpperCase();
+      const query = Object.fromEntries(new URLSearchParams(String(path).split('?')[1] || ''));
+      if (method === 'GET') return unwrap(await client.apiGet(endpoint(path), query));
+      const body = options.body ? JSON.parse(options.body) : {};
+      return unwrap(await client.apiPost(`${endpoint(path)}${method === 'DELETE' ? '/delete' : ''}`, body));
+    },
+    async media(jobId, active = () => true) {
+      const client = await bridge();
+      const chunks = []; let offset = 0, total = null;
+      do {
+        if (!active()) throw new Error('视频读取已取消。');
+        const data = unwrap(await client.apiGet(`media/${encodeURIComponent(jobId)}/chunk`, {offset, limit: 1024 * 1024}));
+        if (!Number.isSafeInteger(data.total) || data.total <= 0 || data.total > 2 * 1024 * 1024 * 1024 || data.offset !== offset || (total !== null && total !== data.total)) throw new Error('视频分块响应无效。');
+        total = data.total;
+        const bytes = Uint8Array.from(atob(data.base64), character => character.charCodeAt(0));
+        if (!bytes.length || bytes.length > 1024 * 1024 || offset + bytes.length > total) throw new Error('视频分块长度无效。');
+        chunks.push(bytes); offset += bytes.length;
+      } while (offset < total);
+      return new Blob(chunks, {type: 'video/mp4'});
+    },
+    async download(path, filename) {
+      const client = await bridge();
+      return client.download(endpoint(path), Object.fromEntries(new URLSearchParams(String(path).split('?')[1] || '')), filename);
+    },
+    async upload(file) {
+      const client = await bridge();
+      return unwrap(await client.upload('backups/upload/restore', file));
+    },
+  };
+})();
+(() => {
+  const $ = selector => document.querySelector(selector);
+  let capabilities = [];
+  let mode = 'text';
+  const current = () => {
+    const [channel, model] = $('#test-target').value.split('\n');
+    return capabilities.find(item => item.channel_name === channel && item.model === model);
+  };
+  const setMode = value => {
+    const cap = current();
+    mode = (cap?.modes || ['text']).includes(value) ? value : 'text';
+    document.querySelectorAll('[data-mode]').forEach(button => {
+      button.disabled = !(cap?.modes || ['text']).includes(button.dataset.mode);
+      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+    });
+    $('#keyframe-fields').hidden = mode !== 'keyframe';
+    $('#reference-fields').hidden = mode !== 'reference';
+    $('#test-first-frame').required = mode === 'keyframe';
+    $('#audio-reference-field').hidden = !cap?.reference_audio;
+    $('#video-reference-field').hidden = !cap?.reference_video;
+    for (const group of ['#keyframe-fields', '#reference-fields']) {
+      $(group).querySelectorAll('input, textarea').forEach(input => {
+        input.disabled = $(group).hidden || input.closest('label').hidden;
+      });
+    }
+  };
+  const refresh = () => {
+    const cap = current();
+    const labels = {v20: 'Agnes 2.0', v25: 'Agnes 2.5', v25_flash: 'Agnes 2.5 Flash', compatible: 'OpenAI 兼容'};
+    $('#model-family').textContent = cap ? labels[cap.family] : '未选择模型';
+    $('#test-button').disabled = !cap;
+    $('#probe-button').disabled = !cap;
+    $('#test-duration').min = cap?.min_duration || 1;
+    $('#test-duration').max = cap?.max_duration || 60;
+    const duration = Number($('#test-duration').value) || 5;
+    $('#test-duration').value = Math.max(cap?.min_duration || 1, Math.min(cap?.max_duration || 60, duration));
+    $('#quality-field').hidden = !cap?.qualities?.length;
+    const prior = $('#test-quality').value;
+    $('#test-quality').replaceChildren();
+    for (const quality of cap?.qualities || []) $('#test-quality').add(new Option(quality, quality));
+    if (cap?.qualities?.includes(prior)) $('#test-quality').value = prior;
+    $('#v20-options').hidden = cap?.family !== 'v20';
+    setMode(mode);
+  };
+  const lines = selector => $(selector).value.split(/[\r\n]+/).map(value => value.trim()).filter(Boolean);
+  const integer = (selector, min, max) => {
+    const raw = $(selector).value.trim();
+    if (!raw) return undefined;
+    const number = Number(raw);
+    if (!Number.isInteger(number) || number < min || number > max) throw new Error('数值参数超出范围。');
+    return number;
+  };
+  document.querySelectorAll('[data-mode]').forEach(button => button.addEventListener('click', () => setMode(button.dataset.mode)));
+  $('#test-target').addEventListener('change', refresh);
+  $('#latest-task-view').addEventListener('click', () => document.querySelector('[data-tab="jobs"]').click());
+  window.videoGenerationForm = {
+    update(values) { capabilities = values || []; refresh(); },
+    request() {
+      if (!$('#generation-form').reportValidity()) throw new Error('请检查生成参数。');
+      const cap = current();
+      if (!cap) throw new Error('请先配置并选择视频模型。');
+      const extra = {};
+      if (cap.provider_type === 'agnes') extra.mode = mode;
+      if (cap.qualities?.length) extra.quality = $('#test-quality').value;
+      const seed = integer('#test-seed', 0, 2147483647);
+      if (seed !== undefined) extra.seed = seed;
+      const negative = $('#test-negative').value.trim();
+      if (negative) extra.negative_prompt = negative;
+      if (cap.family === 'v20') {
+        extra.frame_rate = integer('#test-fps', 1, 60) || 24;
+        const steps = integer('#test-steps', 1, 200);
+        if (steps !== undefined) extra.num_inference_steps = steps;
+      }
+      if (mode === 'keyframe' && $('#test-last-frame').value.trim()) extra.last_frame = $('#test-last-frame').value.trim();
+      if (mode === 'reference') {
+        const images = lines('#test-images'), audios = cap.reference_audio ? lines('#test-audios') : [], videos = cap.reference_video ? lines('#test-videos') : [];
+        if (!images.length && !audios.length && !videos.length) throw new Error('请填写至少一项参考媒体 URL。');
+        if (cap.max_reference_images && images.length > cap.max_reference_images) throw new Error(`最多 ${cap.max_reference_images} 张参考图片。`);
+        if (cap.max_reference_audios && audios.length > cap.max_reference_audios) throw new Error(`最多 ${cap.max_reference_audios} 段参考音频。`);
+        for (const value of [...images, ...audios, ...videos]) {
+          let url;
+          try { url = new URL(value); } catch (_) { throw new Error('参考媒体必须为 HTTP(S) URL。'); }
+          if (!['http:', 'https:'].includes(url.protocol)) throw new Error('参考媒体必须为 HTTP(S) URL。');
+        }
+        if (images.length) extra.images = images;
+        if (audios.length) extra.audios = audios;
+        if (videos.length) extra.videos = videos;
+      }
+      return {
+        channel_name: cap.channel_name, model: cap.model,
+        prompt: $('#test-prompt').value.trim(),
+        duration: integer('#test-duration', cap.min_duration, cap.max_duration),
+        size: $('#test-size').value,
+        first_frame: mode === 'keyframe' ? $('#test-first-frame').value.trim() : '', extra,
+      };
+    },
+    submitted(id) {
+      $('#latest-task').hidden = false;
+      $('#latest-task-id').textContent = id;
+      $('#latest-task-status').textContent = '排队中';
+      $('#latest-task-status').className = 'status queued';
+    },
+    jobs(rows) {
+      const row = rows.find(item => item.id === $('#latest-task-id').textContent);
+      if (!row) return;
+      const labels = {queued: '排队中', running: '生成中', succeeded: '已完成', failed: '失败', cancelled: '已取消'};
+      $('#latest-task-status').textContent = labels[row.status] || row.status;
+      $('#latest-task-status').className = `status ${row.status}`;
+    },
+  };
+})();
+/* Video adapter for the Selfie channel/model editor conventions. */
+(() => {
+  const $ = selector => document.querySelector(selector);
+  const strings = value => Array.isArray(value) ? value : String(value || '').split(/[\n,;]+/).map(item => item.trim()).filter(Boolean);
+  const sync = () => {
+    const enabled = [], overrides = {};
+    $('#channel-model-rows').querySelectorAll('.model-row').forEach(row => {
+      const name = row.querySelector('[data-model-name]').value.trim();
+      if (name && row.querySelector('[data-model-enabled]').checked) enabled.push(name);
+      if (name && row.querySelector('select').value) overrides[name] = row.querySelector('select').value;
+    });
+    $('#channel-models').value = enabled.join('\n');
+    $('#channel-model-providers').value = JSON.stringify(overrides);
+  };
+  const add = (name = '', provider = '', enabled = true) => {
+    const row = document.createElement('div'); row.className = 'model-row';
+    const check = document.createElement('input'); check.type = 'checkbox'; check.checked = enabled; check.dataset.modelEnabled = ''; check.setAttribute('aria-label', '启用模型');
+    const input = document.createElement('input'); input.value = name; input.placeholder = 'agnes-video-2.5'; input.required = true; input.dataset.modelName = ''; input.setAttribute('aria-label', '模型名');
+    const select = document.createElement('select'); select.setAttribute('aria-label', '模型协议');
+    for (const [value, label] of [['', '跟随渠道'], ['agnes', 'Agnes'], ['openai_video', 'OpenAI 兼容']]) select.add(new Option(label, value));
+    select.value = provider;
+    const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'icon-button danger'; remove.title = '移除模型'; remove.setAttribute('aria-label', '移除模型'); remove.innerHTML = window.selfieIcons['trash-2'];
+    remove.addEventListener('click', () => { row.remove(); sync(); });
+    row.append(check, input, select, remove);
+    row.addEventListener('input', sync); row.addEventListener('change', sync);
+    $('#channel-model-rows').append(row);
+    sync();
+    return input;
+  };
+  $('#add-model-row').addEventListener('click', () => add().focus());
+  window.videoChannelEditor = {
+    open(channel) {
+      $('#channel-model-rows').replaceChildren();
+      const all = strings(channel.models || channel.enabled_models || channel.model);
+      const enabled = channel.enabled_models !== undefined ? strings(channel.enabled_models) : all;
+      for (const model of all) add(model, channel.model_provider_types?.[model] || '', enabled.includes(model));
+      if (!all.length) add();
+      $('#channel-timeout').value = channel.timeout || 600;
+      $('#channel-model-extra').value = channel.model_extra ? JSON.stringify(channel.model_extra, null, 2) : '';
+      $('#channel-key-state').textContent = channel.has_api_key ? '已配置，留空保留' : '未配置';
+    },
+    values() {
+      sync();
+      const models = [...$('#channel-model-rows').querySelectorAll('[data-model-name]')].map(input => input.value.trim()).filter(Boolean);
+      if (!models.length) throw new Error('至少需要配置一个模型。');
+      if (new Set(models).size !== models.length) throw new Error('模型名不能重复。');
+      const model_extra = JSON.parse($('#channel-model-extra').value || '{}');
+      if (!model_extra || Array.isArray(model_extra) || typeof model_extra !== 'object') throw new Error('扩展参数必须为 JSON 对象。');
+      return {models, timeout: Number($('#channel-timeout').value) || 600, model_extra};
+    },
+  };
+})();
+(() => {
       const $ = (selector) => document.querySelector(selector);
-      const state = { token: sessionStorage.getItem("selfie-video-token") || "", apiBase: sessionStorage.getItem("selfie-video-api-base") || window.location.origin, config: null, channels: [], playerUrl: "", restorePending: false };
+      const state = { token: sessionStorage.getItem("selfie-video-token") || "", apiBase: sessionStorage.getItem("selfie-video-api-base") || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
+      const iconButton = (icon, label, action, danger = false) => {
+        const button = document.createElement("button"); button.type = "button"; button.className = `icon-button${danger ? " danger" : ""}`;
+        button.title = label; button.setAttribute("aria-label", label); button.innerHTML = window.selfieIcons[icon] || "";
+        button.addEventListener("click", () => Promise.resolve(action()).catch(error => setMessage("#jobs-message", error.message, true)));
+        return button;
+      };
       const setMessage = (selector, text, error = false) => { const node = $(selector); node.textContent = text || ""; node.classList.toggle("error", Boolean(error)); };
       const api = async (path, options = {}) => {
+        if (window.videoDashboardTransport.embedded()) return window.videoDashboardTransport.api(path, options);
         const base = state.apiBase.replace(/\/+$/, "");
         const response = await fetch(`${base}${path}`, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${state.token}`, ...(options.headers || {}) } });
         const data = await response.json().catch(() => ({}));
@@ -239,50 +572,68 @@
         return data;
       };
       const modelsOf = (channel) => {
-        const value = channel.enabled_models || channel.models || channel.model || [];
+        const value = channel.enabled_models !== undefined ? channel.enabled_models : (channel.models || channel.model || []);
         return Array.isArray(value) ? value : String(value).split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean);
       };
-      const showApp = (visible) => { $("#login-view").hidden = visible; $("#app-view").hidden = !visible; };
+      const showApp = (visible) => { $("#login-view").hidden = visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
       const loadConfig = async () => {
         const data = await api("/api/config");
         state.config = data;
         state.channels = data.video_channels || [];
+        state.capabilities = (await api("/api/capabilities")).targets || [];
         renderChannels();
         renderSettings();
         await loadJobs();
         await loadBackups();
       };
       const renderChannels = () => {
-        const body = $("#channels-body"); body.replaceChildren();
+        const body = $("#channelList"); body.replaceChildren();
         $("#channels-empty").hidden = state.channels.length > 0;
         for (const [index, channel] of state.channels.entries()) {
-          const row = document.createElement("tr");
-          const values = [channel.name, channel.provider_type === "agnes" ? "Agnes" : "OpenAI 兼容", channel.base_url, modelsOf(channel).join(", "), channel.has_api_key ? "已配置" : "未配置", channel.enabled === false ? "停用" : "启用"];
-          for (const [column, value] of values.entries()) {
-            const cell = document.createElement("td"); cell.textContent = value || "-";
-            if (column === 2) cell.className = "mono";
-            if (column === 4) cell.className = channel.has_api_key ? "muted" : "status failed";
-            if (column === 5) { cell.className = "status"; if (channel.enabled !== false) cell.classList.add("succeeded"); }
-            row.append(cell);
+          const row = document.createElement("article"); row.className = "channel-card";
+          const heading = document.createElement("div"); heading.className = "channel-heading";
+          const name = document.createElement("strong"); name.textContent = channel.name;
+          const badge = document.createElement("span"); badge.className = "pill"; badge.textContent = channel.provider_type === "agnes" ? "Agnes" : "OpenAI 兼容";
+          const toggle = document.createElement("label"); toggle.className = "check-row channel-state-toggle";
+          const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = channel.enabled !== false; checkbox.setAttribute("role", "switch"); checkbox.setAttribute("aria-label", `启用渠道 ${channel.name}`);
+          checkbox.addEventListener("change", async () => {
+            checkbox.disabled = true;
+            const channels = state.channels.map((item, i) => i === index ? {...item, enabled: checkbox.checked} : item);
+            try { await saveConfig("#config-message", {video_channels: channels}); }
+            catch (error) { checkbox.checked = channel.enabled !== false; setMessage("#config-message", error.message, true); }
+            finally { checkbox.disabled = false; }
+          });
+          toggle.append(checkbox, document.createTextNode("启用"));
+          const actions = document.createElement("div"); actions.className = "channel-actions";
+          actions.append(iconButton("pencil", "编辑渠道", () => openChannel(index)), iconButton("trash-2", "删除渠道", () => removeChannel(index), true));
+          heading.append(name, badge, toggle, actions);
+          const address = document.createElement("div"); address.className = "channel-address"; address.textContent = channel.base_url;
+          const models = document.createElement("div"); models.className = "channel-models";
+          const allModels = Array.isArray(channel.models) ? channel.models : modelsOf(channel);
+          for (const model of allModels) {
+            const chip = document.createElement("span"); chip.className = "model-chip"; chip.append(document.createTextNode(model));
+            const protocol = document.createElement("small"); protocol.textContent = modelsOf(channel).includes(model) ? (channel.model_provider_types?.[model] || channel.provider_type) : "停用";
+            chip.append(protocol); models.append(chip);
           }
-          const actions = document.createElement("td"); actions.className = "actions";
-          const edit = document.createElement("button"); edit.type = "button"; edit.textContent = "编辑"; edit.addEventListener("click", () => openChannel(index));
-          const remove = document.createElement("button"); remove.type = "button"; remove.textContent = "删除"; remove.className = "danger"; remove.addEventListener("click", () => removeChannel(index));
-          actions.append(edit, document.createTextNode(" "), remove); row.append(actions); body.append(row);
+          const key = document.createElement("span"); key.className = "field-note"; key.textContent = channel.has_api_key ? "密钥已配置" : "密钥未配置";
+          models.append(key); row.append(heading, address, models); body.append(row);
         }
         renderTestTargets();
       };
       const renderTestTargets = () => {
-        const select = $("#test-target"); select.replaceChildren();
+        const select = $("#test-target"); const prior = select.value; select.replaceChildren();
         for (const channel of state.channels.filter((item) => item.enabled !== false)) {
           for (const model of modelsOf(channel)) {
             const option = document.createElement("option"); option.value = `${channel.name}\n${model}`; option.textContent = `${channel.name} / ${model}`; select.append(option);
           }
         }
+        if ([...select.options].some(option => option.value === prior)) select.value = prior;
+        window.videoGenerationForm.update(state.capabilities);
       };
       const renderSettings = () => {
         const video = state.config.video || {};
         $("#setting-duration").value = video.default_duration ?? 5;
+        if (!$("#test-prompt").value) $("#test-duration").value = video.default_duration ?? 5;
         $("#setting-concurrency").value = video.max_concurrent_tasks ?? 1;
         $("#setting-queue-limit").value = video.max_pending_tasks ?? 20;
         $("#setting-cooldown").value = video.user_cooldown_seconds ?? 5;
@@ -295,6 +646,7 @@
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
         $("#setting-blocked-users").value = Array.isArray(permission.blocked_users) ? permission.blocked_users.join("\n") : (permission.blocked_users || "");
+        window.videoGenerationForm.update(state.capabilities);
       };
       const renderJobs = (jobs) => {
         const body = $("#jobs-body"); body.replaceChildren();
@@ -308,31 +660,37 @@
             const cell = document.createElement("td"); cell.textContent = value || "-";
             if (index === 0) cell.className = "mono";
             if (index === 1) { cell.className = "status"; cell.classList.add(job.status); }
+            if (index === 2 && job.error) { const detail = document.createElement("div"); detail.className = "message error"; detail.textContent = job.error; cell.append(detail); }
             row.append(cell);
           }
           const actions = document.createElement("td"); actions.className = "actions";
           if (job.status === "succeeded") {
             if (job.media_available !== false) {
-              const play = document.createElement("button"); play.type = "button"; play.textContent = "播放"; play.addEventListener("click", () => playJob(job.id)); actions.append(play);
-              const download = document.createElement("button"); download.type = "button"; download.textContent = "下载"; download.addEventListener("click", () => downloadJob(job.id)); actions.append(document.createTextNode(" "), download);
+              actions.append(iconButton("play", "播放视频", () => playJob(job.id)), document.createTextNode(" "), iconButton("download", "下载视频", () => downloadJob(job.id)));
             } else {
               actions.textContent = "视频文件已清理";
             }
           } else if (job.status === "queued" || job.status === "running") {
-            const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "取消"; cancel.addEventListener("click", () => cancelJob(job.id)); actions.append(cancel);
+            actions.append(iconButton("square", "取消任务", () => cancelJob(job.id)));
           } else if (job.status === "failed" || job.status === "cancelled") {
-            const retry = document.createElement("button"); retry.type = "button"; retry.textContent = "重试"; retry.addEventListener("click", () => retryJob(job.id)); actions.append(retry);
+            actions.append(iconButton("rotate-ccw", "重试任务", () => retryJob(job.id)));
           }
           if (job.error) actions.title = job.error;
           row.append(actions); body.append(row);
         }
       };
       const loadJobs = async () => {
+        const sequence = ++state.jobsSequence;
         const query = new URLSearchParams();
         if ($("#job-status").value) query.set("status", $("#job-status").value);
         if ($("#job-search").value.trim()) query.set("q", $("#job-search").value.trim());
-        query.set("limit", "100");
-        const result = await api(`/api/jobs?${query.toString()}`); renderJobs(result.jobs || []);
+        query.set("limit", "51"); query.set("offset", String(state.jobsPage * 50));
+        const result = await api(`/api/jobs?${query.toString()}`);
+        if (sequence !== state.jobsSequence) return;
+        const rows = result.jobs || []; renderJobs(rows.slice(0, 50));
+        window.videoGenerationForm.jobs(rows);
+        $("#jobs-prev").disabled = state.jobsPage === 0; $("#jobs-next").disabled = rows.length <= 50;
+        $("#jobs-page").textContent = `第 ${state.jobsPage + 1} 页`;
       };
       const formatBytes = (value) => {
         const size = Number(value) || 0;
@@ -353,15 +711,16 @@
           const created = document.createElement("td"); created.textContent = new Date(backup.created_at * 1000).toLocaleString();
           const size = document.createElement("td"); size.textContent = formatBytes(backup.size);
           const actions = document.createElement("td"); actions.className = "actions";
-          const download = document.createElement("button"); download.type = "button"; download.textContent = "下载"; download.addEventListener("click", () => downloadBackup(backup.id));
-          const restore = document.createElement("button"); restore.type = "button"; restore.textContent = "恢复"; restore.disabled = state.restorePending; restore.addEventListener("click", () => restoreBackup(backup.id));
-          const remove = document.createElement("button"); remove.type = "button"; remove.className = "danger"; remove.textContent = "删除"; remove.addEventListener("click", () => deleteBackup(backup.id));
+          const download = iconButton("download", "下载备份", () => downloadBackup(backup.id));
+          const restore = iconButton("rotate-ccw", "恢复备份", () => restoreBackup(backup.id)); restore.disabled = state.restorePending;
+          const remove = iconButton("trash-2", "删除备份", () => deleteBackup(backup.id), true);
           actions.append(download, document.createTextNode(" "), restore, document.createTextNode(" "), remove);
           row.append(id, created, size, actions); body.append(row);
         }
       };
       const downloadBackup = async (backupId) => {
         try {
+          if (window.videoDashboardTransport.embedded()) { await window.videoDashboardTransport.download(`/api/backups/${encodeURIComponent(backupId)}/download`, `video-data-${backupId}.zip`); return; }
           const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/backups/${encodeURIComponent(backupId)}/download`, { headers: { Authorization: `Bearer ${state.token}` } });
           if (!response.ok) throw new Error("下载备份失败。");
           const blob = await response.blob(); const url = URL.createObjectURL(blob);
@@ -392,27 +751,42 @@
         $("#channel-proxy").value = channel.proxy || "";
         $("#channel-poll").value = channel.poll_interval || 5;
         $("#channel-enabled").checked = channel.enabled !== false;
+        window.videoChannelEditor.open(channel);
         setMessage("#channel-message", "");
         $("#channel-overlay").hidden = false;
         $("#channel-name").focus();
       };
       const removeChannel = async (index) => {
         if (!confirm(`删除渠道“${state.channels[index].name}”？`)) return;
-        state.channels.splice(index, 1);
-        await saveConfig("#config-message");
+        try { await saveConfig("#config-message", {video_channels: state.channels.filter((item, i) => i !== index)}); }
+        catch (error) { setMessage("#config-message", error.message, true); }
       };
-      const saveConfig = async (messageSelector) => {
-        const data = await api("/api/config", { method: "PUT", body: JSON.stringify({ video: state.config.video, video_channels: state.channels, enabled_video_model_priority: state.config.enabled_video_model_priority, permission: state.config.permission }) });
-        state.config = data.config; state.channels = data.config.video_channels || []; renderChannels(); renderSettings();
+      const saveConfig = async (messageSelector, patch = {}) => {
+        const data = await api("/api/config", { method: "PUT", body: JSON.stringify(patch) });
+        state.config = data.config; state.channels = data.config.video_channels || [];
+        state.capabilities = (await api("/api/capabilities")).targets || [];
+        renderChannels(); renderSettings();
         setMessage(messageSelector, "已保存。");
       };
       const playJob = async (jobId) => {
-        const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/media/${encodeURIComponent(jobId)}`, { headers: { Authorization: `Bearer ${state.token}` } });
-        if (!response.ok) { setMessage("#jobs-message", "读取视频失败。", true); return; }
-        const blob = await response.blob(); state.playerUrl = URL.createObjectURL(blob); $("#video-player").src = state.playerUrl; $("#player-overlay").hidden = false;
+        const sequence = ++state.mediaSequence;
+        $("#player-overlay").hidden = false; setMessage("#player-message", "正在读取视频…");
+        let blob;
+        try {
+          if (window.videoDashboardTransport.embedded()) blob = await window.videoDashboardTransport.media(jobId, () => sequence === state.mediaSequence);
+          else {
+            const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/media/${encodeURIComponent(jobId)}`, { headers: { Authorization: `Bearer ${state.token}` } });
+            if (!response.ok) throw new Error("读取视频失败。");
+            blob = await response.blob();
+          }
+        } catch (error) { if (sequence === state.mediaSequence) setMessage("#player-message", error.message, true); return; }
+        if (sequence !== state.mediaSequence || $("#player-overlay").hidden) return;
+        if (state.playerUrl) URL.revokeObjectURL(state.playerUrl);
+        state.playerUrl = URL.createObjectURL(blob); $("#video-player").src = state.playerUrl; setMessage("#player-message", "");
       };
       const downloadJob = async (jobId) => {
         try {
+          if (window.videoDashboardTransport.embedded()) { await window.videoDashboardTransport.download(`/api/media/${encodeURIComponent(jobId)}`, `${jobId}.mp4`); return; }
           const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/media/${encodeURIComponent(jobId)}?download=1`, { headers: { Authorization: `Bearer ${state.token}` } });
           if (!response.ok) throw new Error("读取视频失败。");
           const blob = await response.blob(); const url = URL.createObjectURL(blob);
@@ -433,9 +807,10 @@
         try { await loadConfig(); sessionStorage.setItem("selfie-video-token", state.token); sessionStorage.setItem("selfie-video-api-base", state.apiBase); showApp(true); setMessage("#login-message", ""); }
         catch (error) { setMessage("#login-message", error.message, true); }
       });
-      $("#logout-button").addEventListener("click", () => { sessionStorage.removeItem("selfie-video-token"); sessionStorage.removeItem("selfie-video-api-base"); state.token = ""; showApp(false); });
+      $("#logout-button").addEventListener("click", () => { sessionStorage.removeItem("selfie-video-token"); sessionStorage.removeItem("selfie-video-api-base"); state.token = ""; closePlayer(); document.querySelectorAll(".overlay").forEach(node => { node.hidden = true; }); $("#channel-key").value = ""; $("#token-input").value = ""; showApp(false); });
+      $("#reload-all").addEventListener("click", () => loadConfig().catch(error => setMessage("#config-message", error.message, true)));
       document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => {
-        document.querySelectorAll("nav [data-tab]").forEach((item) => item.setAttribute("aria-selected", String(item === button)));
+        document.querySelectorAll("nav [data-tab]").forEach((item) => { item.setAttribute("aria-selected", String(item === button)); item.classList.toggle("active", item === button); });
         document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; });
       }));
       $("#add-channel").addEventListener("click", () => openChannel());
@@ -451,8 +826,12 @@
           if (!modelProviderTypes || Array.isArray(modelProviderTypes) || typeof modelProviderTypes !== "object") throw new Error("格式不正确");
           if (Object.values(modelProviderTypes).some((value) => !["agnes", "openai_video"].includes(value))) throw new Error("协议值只能为 agnes 或 openai_video");
         } catch (error) { setMessage("#channel-message", `逐模型协议 JSON 无效：${error.message}`, true); return; }
+        let editorValues;
+        try { editorValues = window.videoChannelEditor.values(); }
+        catch (error) { setMessage("#channel-message", error.message, true); return; }
         const channel = {
           ...prior,
+          ...editorValues,
           name: $("#channel-name").value.trim(),
           provider_type: $("#channel-provider").value,
           base_url: $("#channel-base").value.trim(),
@@ -464,12 +843,15 @@
           poll_interval: Number($("#channel-poll").value) || 5,
           enabled: $("#channel-enabled").checked
         };
-        if (index >= 0) state.channels[index] = channel; else state.channels.push(channel);
-        try { await saveConfig("#channel-message"); $("#channel-overlay").hidden = true; }
+        const channels = index >= 0 ? state.channels.map((item, i) => i === index ? channel : item) : [...state.channels, channel];
+        const submit = event.submitter || $("#channel-form button[type=submit]"); submit.disabled = true;
+        try { await saveConfig("#channel-message", {video_channels: channels}); $("#channel-overlay").hidden = true; $("#channel-key").value = ""; }
         catch (error) { setMessage("#channel-message", error.message, true); }
+        finally { submit.disabled = false; }
       });
       $("#save-settings").addEventListener("click", async () => {
-        state.config.video = {
+        for (const input of document.querySelectorAll(".settings-grid input")) if (!input.reportValidity()) return;
+        const video = {
           ...state.config.video,
           enable: $("#setting-enabled").checked,
           default_duration: Number($("#setting-duration").value) || 5,
@@ -481,13 +863,13 @@
           max_download_mb: Number($("#setting-download").value) || 512,
           max_saved_videos: Number($("#setting-retention").value) || 100
         };
-        state.config.enabled_video_model_priority = $("#setting-priority").value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
-        state.config.permission = {
+        const enabled_video_model_priority = $("#setting-priority").value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
+        const permission = {
           ...state.config.permission,
           usable_users: $("#setting-usable-users").value,
           blocked_users: $("#setting-blocked-users").value
         };
-        try { await saveConfig("#settings-message"); }
+        try { await saveConfig("#settings-message", {video, enabled_video_model_priority, permission}); }
         catch (error) { setMessage("#settings-message", error.message, true); }
       });
       $("#create-backup").addEventListener("click", async () => {
@@ -503,45 +885,264 @@
         if (!confirm(`从“${file.name}”替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
         const form = new FormData(); form.append("file", file);
         try {
-          const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/backups/upload/restore`, { method: "POST", headers: { Authorization: `Bearer ${state.token}` }, body: form });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+          if (window.videoDashboardTransport.embedded()) await window.videoDashboardTransport.upload(file);
+          else {
+            const response = await fetch(`${state.apiBase.replace(/\/+$/, "")}/api/backups/upload/restore`, { method: "POST", headers: { Authorization: `Bearer ${state.token}` }, body: form });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+          }
           setMessage("#backups-message", "恢复已准备；重启插件后生效。"); await loadBackups();
         } catch (error) { setMessage("#backups-message", error.message, true); }
       });
       $("#probe-button").addEventListener("click", async () => {
         const [channel_name, model] = $("#test-target").value.split("\n");
-        if (!channel_name || !model) { setMessage("#jobs-message", "请先选择渠道和模型。", true); return; }
+        if (!channel_name || !model) { setMessage("#generation-message", "请先选择渠道和模型。", true); return; }
         const button = $("#probe-button"); button.disabled = true; button.textContent = "检查中…";
         try {
           const result = await api("/api/probe", { method: "POST", body: JSON.stringify({ channel_name, model }) });
           const types = Array.isArray(result.supported_endpoint_types) ? `（目录端点：${result.supported_endpoint_types.join(", ") || "未公布"}）` : "";
-          setMessage("#jobs-message", `${result.message || "模型目录检查完成。"}${types}`);
-        } catch (error) { setMessage("#jobs-message", error.message, true); }
+          setMessage("#generation-message", `${result.message || "模型目录检查完成。"}${types}`);
+        } catch (error) { setMessage("#generation-message", error.message, true); }
         finally { button.disabled = false; button.textContent = "检查能力"; }
       });
-      $("#test-button").addEventListener("click", async () => {
-        const [channel_name, model] = $("#test-target").value.split("\n");
-        const prompt = $("#test-prompt").value.trim();
-        if (!channel_name || !prompt) { setMessage("#jobs-message", "请先选择渠道并填写提示词。", true); return; }
+      $("#generation-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        let request;
+        try { request = window.videoGenerationForm.request(); }
+        catch (error) { setMessage("#generation-message", error.message, true); return; }
         if (!confirm("这会向上游提交真实视频生成请求，可能产生费用。继续？")) return;
-        const button = $("#test-button"); button.disabled = true; button.textContent = "生成中…"; setMessage("#jobs-message", "请求已提交，等待完成…");
-        try { const result = await api("/api/test", { method: "POST", body: JSON.stringify({ channel_name, model, prompt, duration: Number($("#test-duration").value) || 5 }) }); setMessage("#jobs-message", `测试任务已受理：${result.job_id}。`); await loadJobs(); }
-        catch (error) { setMessage("#jobs-message", error.message, true); await loadJobs().catch(() => {}); }
-        finally { button.disabled = false; button.textContent = "生成测试"; }
+        const button = $("#test-button"); button.disabled = true; setMessage("#generation-message", "正在提交…");
+        try {
+          const result = await api("/api/test", { method: "POST", body: JSON.stringify(request) });
+          window.videoGenerationForm.submitted(result.job_id); setMessage("#generation-message", `任务已受理：${result.job_id}。`);
+          state.jobsPage = 0; $("#job-status").value = ""; $("#job-search").value = ""; await loadJobs();
+        }
+        catch (error) { setMessage("#generation-message", error.message, true); }
+        finally { button.disabled = !$("#test-target").value || state.restorePending; }
       });
       $("#refresh-jobs").addEventListener("click", () => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)));
-      $("#job-status").addEventListener("change", () => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)));
+      $("#job-status").addEventListener("change", () => { state.jobsPage = 0; loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)); });
       let searchTimer;
-      $("#job-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)), 250); });
-      $("#clear-job-filter").addEventListener("click", () => { $("#job-status").value = ""; $("#job-search").value = ""; loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)); });
+      $("#job-search").addEventListener("input", () => { state.jobsPage = 0; clearTimeout(searchTimer); searchTimer = setTimeout(() => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)), 250); });
+      $("#clear-job-filter").addEventListener("click", () => { state.jobsPage = 0; $("#job-status").value = ""; $("#job-search").value = ""; loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)); });
+      $("#jobs-prev").addEventListener("click", () => { state.jobsPage = Math.max(0, state.jobsPage - 1); loadJobs().catch(error => setMessage("#jobs-message", error.message, true)); });
+      $("#jobs-next").addEventListener("click", () => { state.jobsPage += 1; loadJobs().catch(error => setMessage("#jobs-message", error.message, true)); });
       document.querySelectorAll("[data-close]").forEach((button) => button.addEventListener("click", () => { $("#" + button.dataset.close).hidden = true; }));
-      const closePlayer = () => { $("#video-player").pause(); $("#video-player").removeAttribute("src"); if (state.playerUrl) URL.revokeObjectURL(state.playerUrl); state.playerUrl = ""; $("#player-overlay").hidden = true; };
+      const closePlayer = () => { state.mediaSequence += 1; $("#video-player").pause(); $("#video-player").removeAttribute("src"); $("#video-player").load(); if (state.playerUrl) URL.revokeObjectURL(state.playerUrl); state.playerUrl = ""; $("#player-overlay").hidden = true; };
       $("#player-overlay").addEventListener("click", (event) => { if (event.target.id === "player-overlay") closePlayer(); });
       $("#player-overlay").querySelector("[data-close]").addEventListener("click", closePlayer);
+      document.addEventListener("keydown", event => {
+        if (event.key !== "Escape" || $("#selectPickerModal").classList.contains("show")) return;
+        if (!$("#player-overlay").hidden) closePlayer();
+        else $("#channel-overlay").hidden = true;
+      });
       $("#api-base-input").value = state.apiBase;
-      if (state.token) { $("#token-input").value = state.token; loadConfig().then(() => showApp(true)).catch(() => { sessionStorage.removeItem("selfie-video-token"); state.token = ""; }); }
-      setInterval(() => { if (!$("#app-view").hidden) loadJobs().catch(() => {}); }, 15000);
+      if (window.videoDashboardTransport.embedded()) {
+        state.token = ""; setMessage("#login-message", "正在连接 AstrBot 管理页…");
+        loadConfig().then(() => showApp(true)).catch(error => setMessage("#login-message", error.message, true));
+      } else if (state.token) { $("#token-input").value = state.token; loadConfig().then(() => showApp(true)).catch(() => { sessionStorage.removeItem("selfie-video-token"); state.token = ""; }); }
+      window.renderSelfieIcons();
+      setInterval(() => { if (!$("#app-view").hidden && !document.hidden) loadJobs().catch(() => {}); }, 5000);
+    })();
+  </script>
+  <script>
+    (() => {
+      const $ = id => document.getElementById(id);
+      const escapeHtml = value => String(value || '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+    let SELECT_PICKER = null;
+    const SELECT_PICKER_SEARCH_THRESHOLD = 8;
+    const SELECT_PICKER_OBSERVER = new MutationObserver(() => {
+      if (SELECT_PICKER?.matches(':disabled')) closeSelectPicker();
+      else renderSelectPickerOptions();
+    });
+    function closeSelectPicker() {
+      const select = SELECT_PICKER;
+      SELECT_PICKER = null;
+      SELECT_PICKER_OBSERVER.disconnect();
+      $('selectPickerModal').classList.remove('show');
+      select?.setAttribute('aria-expanded', 'false');
+      if (select?.isConnected && !select.matches(':disabled')) select.focus({preventScroll:true});
+    }
+    function renderSelectPickerOptions() {
+      const select = SELECT_PICKER;
+      if (!select) return;
+      if (!select.isConnected) { closeSelectPicker(); return; }
+      const search = $('selectPickerSearch');
+      search.hidden = Array.from(select.options).filter(option => !option.hidden && !option.closest('optgroup')?.hidden).length <= SELECT_PICKER_SEARCH_THRESHOLD;
+      if (search.hidden) search.value = '';
+      const query = $('selectPickerSearch').value.trim().toLocaleLowerCase();
+      let group = null;
+      const rows = Array.from(select.options).map((option, index) => {
+        const parent = option.closest('optgroup');
+        if (option.hidden || parent?.hidden || (query && !`${option.text} ${parent?.label || ''}`.toLocaleLowerCase().includes(query))) return '';
+        const heading = parent && parent !== group ? `<div class="select-picker-group">${escapeHtml(parent.label)}</div>` : '';
+        group = parent;
+        return `${heading}<button type="button" class="secondary" data-select-index="${index}" aria-pressed="${option.selected}" ${option.disabled || parent?.disabled ? 'disabled' : ''}><span>${escapeHtml(option.text || '默认')}</span><span aria-hidden="true">${option.selected ? '✓' : ''}</span></button>`;
+      }).join('');
+      $('selectPickerOptions').innerHTML = rows || '<div class="status">没有匹配的选项</div>';
+    }
+    function openSelectPicker(select) {
+      if (!select || select.multiple || select.size > 1 || select.matches(':disabled')) return;
+      if (SELECT_PICKER === select) return;
+      if (SELECT_PICKER) closeSelectPicker();
+      SELECT_PICKER = select;
+      $('selectPickerTitle').textContent = select.getAttribute('aria-label') || select.labels?.[0]?.textContent.trim() || select.parentElement.querySelector('label')?.textContent.trim() || '选择选项';
+      $('selectPickerSearch').value = '';
+      select.setAttribute('aria-haspopup', 'dialog');
+      select.setAttribute('aria-controls', 'selectPickerModal');
+      select.setAttribute('aria-expanded', 'true');
+      renderSelectPickerOptions();
+      SELECT_PICKER_OBSERVER.observe(select, {childList:true, subtree:true, attributes:true, characterData:true});
+      $('selectPickerModal').classList.add('show');
+      $('selectPickerModal').querySelector('.modal-body').scrollTop = 0;
+      $('selectPickerClose').focus({preventScroll:true});
+    }
+    const isPickerSelect = target => target instanceof HTMLSelectElement && !target.multiple && target.size <= 1;
+    document.addEventListener('pointerdown', event => {
+      if (isPickerSelect(event.target) && !event.target.matches(':disabled')) event.preventDefault();
+    }, true);
+    document.addEventListener('mousedown', event => {
+      if (isPickerSelect(event.target) && !event.target.matches(':disabled')) event.preventDefault();
+    }, true);
+    document.addEventListener('click', event => {
+      if (!isPickerSelect(event.target)) return;
+      event.preventDefault();
+      openSelectPicker(event.target);
+    }, true);
+    $('selectPickerClose').onclick = closeSelectPicker;
+    $('selectPickerSearch').oninput = renderSelectPickerOptions;
+    $('selectPickerModal').addEventListener('click', event => {
+      if (event.target === $('selectPickerModal')) { event.stopImmediatePropagation(); closeSelectPicker(); return; }
+      const button = event.target.closest('[data-select-index]');
+      const select = SELECT_PICKER;
+      if (!button || button.disabled || !select?.isConnected || select.matches(':disabled')) return;
+      const index = Number(button.dataset.selectIndex), option = select.options[index];
+      if (!option || option.disabled || option.closest('optgroup')?.disabled) return;
+      const changed = select.selectedIndex !== index;
+      select.selectedIndex = index;
+      closeSelectPicker();
+      if (changed) {
+        select.dispatchEvent(new Event('input', {bubbles:true}));
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+    });
+    document.addEventListener('keydown', event => {
+      if (SELECT_PICKER) {
+        if (event.key === 'Escape') {
+          event.preventDefault(); event.stopImmediatePropagation(); closeSelectPicker(); return;
+        }
+        const buttons = [...$('selectPickerOptions').querySelectorAll('button:not(:disabled)')];
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key) && (event.target !== $('selectPickerSearch') || event.key.startsWith('Arrow'))) {
+          event.preventDefault(); event.stopImmediatePropagation();
+          const current = buttons.indexOf(document.activeElement);
+          const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+            : current < 0 ? (event.key === 'ArrowDown' ? 0 : buttons.length - 1)
+            : (current + (event.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
+          buttons[index]?.focus();
+        } else if (event.key === 'Tab') {
+          const controls = [$('selectPickerClose'), ...($('selectPickerSearch').hidden ? [] : [$('selectPickerSearch')]), ...buttons];
+          const index = controls.indexOf(document.activeElement);
+          if (event.shiftKey && index <= 0) { event.preventDefault(); controls.at(-1)?.focus(); }
+          else if (!event.shiftKey && (index < 0 || index === controls.length - 1)) { event.preventDefault(); controls[0].focus(); }
+        }
+        return;
+      }
+      if (isPickerSelect(event.target) && ['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key)) {
+        event.preventDefault(); event.stopImmediatePropagation(); openSelectPicker(event.target);
+      }
+    }, true);
+    })();
+    (function () {
+      const menu = document.getElementById('bentoMobileMenu');
+      const logoMenu = document.getElementById('sidebarLogoMenu');
+      const shell = document.querySelector('header.app-shell');
+      const backdrop = document.getElementById('sidebarBackdrop');
+      if (!menu || !logoMenu || !shell) return;
+      const mobile = window.matchMedia('(max-width: 1180px)');
+      let pressTimer = null, pressedButton = null, pressStart = null;
+      const clearNavPress = function () {
+        clearTimeout(pressTimer);
+        pressedButton?.classList.remove('nav-expanded');
+        pressedButton = null;
+        pressStart = null;
+      };
+      const syncMenu = function () {
+        const open = shell.classList.contains('mobile-open');
+        const rect = menu.getBoundingClientRect();
+        const visible = rect.width > 0 && rect.height > 0 && rect.bottom >= 0 && rect.top <= window.innerHeight;
+        logoMenu.hidden = !mobile.matches || !document.body.classList.contains('authed') || visible || open;
+        menu.setAttribute('aria-expanded', String(open));
+        logoMenu.setAttribute('aria-expanded', String(open));
+      };
+      const setSidebarOpen = function (open) {
+        clearNavPress();
+        shell.classList.toggle('mobile-open', open);
+        document.body.classList.toggle('sidebar-open', open);
+        if (backdrop) backdrop.setAttribute('aria-hidden', open ? 'false' : 'true');
+        syncMenu();
+      };
+      const closeSidebar = function () { setSidebarOpen(false); };
+      [menu, logoMenu].forEach(function (button) {
+        button.addEventListener('click', function () {
+          setSidebarOpen(!shell.classList.contains('mobile-open'));
+          if (shell.classList.contains('mobile-open')) {
+            shell.querySelector('.page-nav button.active')?.focus({preventScroll: true});
+          }
+        });
+      });
+      if (backdrop) backdrop.addEventListener('click', function () {
+        closeSidebar();
+        (logoMenu.hidden ? menu : logoMenu).focus({preventScroll: true});
+      });
+      document.querySelectorAll('.page-nav button').forEach(function (button) {
+        button.addEventListener('click', closeSidebar);
+        button.addEventListener('pointerdown', function (event) {
+          if (!event.isPrimary || event.button !== 0) return;
+          clearNavPress();
+          pressedButton = button;
+          pressStart = {x: event.clientX, y: event.clientY};
+          pressTimer = setTimeout(function () {
+            button.classList.remove('nav-switching');
+            button.classList.add('nav-expanded');
+          }, 180);
+        });
+        button.addEventListener('pointermove', function (event) {
+          if (pressStart && Math.hypot(event.clientX - pressStart.x, event.clientY - pressStart.y) > 10) clearNavPress();
+        });
+        button.addEventListener('pointerleave', clearNavPress);
+        button.addEventListener('keydown', function (event) {
+          if (event.key !== ' ' && event.key !== 'Enter') return;
+          button.classList.remove('nav-switching');
+          button.classList.add('nav-expanded');
+        });
+        button.addEventListener('keyup', function () { button.classList.remove('nav-expanded'); });
+        button.addEventListener('blur', function () { button.classList.remove('nav-expanded'); });
+        button.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+        button.addEventListener('animationend', function (event) {
+          if (event.animationName === 'sidebar-select') button.classList.remove('nav-switching');
+        });
+      });
+      window.addEventListener('pointerup', clearNavPress);
+      window.addEventListener('pointercancel', clearNavPress);
+      window.addEventListener('blur', clearNavPress);
+      shell.addEventListener('scroll', clearNavPress, {passive: true});
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && shell.classList.contains('mobile-open') && !document.querySelector('.modal-mask.show')) {
+          closeSidebar();
+          (logoMenu.hidden ? menu : logoMenu).focus({preventScroll: true});
+        }
+      });
+      mobile.addEventListener('change', function () {
+        if (!mobile.matches) closeSidebar();
+        else syncMenu();
+      });
+      if (typeof window.IntersectionObserver === 'function') {
+        new IntersectionObserver(syncMenu).observe(menu);
+      } else {
+        window.addEventListener('scroll', syncMenu, {passive: true});
+      }
+      new MutationObserver(syncMenu).observe(document.body, {attributes: true, attributeFilter: ['class']});
+      syncMenu();
     })();
   </script>
 </body>

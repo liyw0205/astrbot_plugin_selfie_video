@@ -62,6 +62,7 @@ from .generation.video import (
     generate_video_with_fallback,
 )
 from .webui.server import VideoWebServer
+from .webui.dashboard_api import SelfieVideoDashboardAPI
 
 
 def _load_json(path: str) -> Dict[str, Any]:
@@ -258,6 +259,8 @@ class SelfieVideoPlugin(Star):
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._running: Dict[str, asyncio.Task] = {}
         self._web_server: Optional[VideoWebServer] = None
+        self.dashboard_api = SelfieVideoDashboardAPI(self)
+        self.dashboard_api.register()
 
     def get_settings_snapshot(self) -> Dict[str, Any]:
         with self._config_lock:
