@@ -7,6 +7,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from astrbot_plugin_selfie_video.core.store import VideoJobStore
 
 
+def test_status_counts_cover_all_jobs_without_pagination_or_private_data(tmp_path):
+    store = VideoJobStore(str(tmp_path / "jobs.sqlite3"))
+    assert store.status_counts() == {"queued": 0, "running": 0, "succeeded": 0, "failed": 0, "cancelled": 0, "total": 0}
+    for index in range(205):
+        store.create(f"Q{index}", "private-user", "private-prompt")
+    store.update("Q0", status="running")
+    store.update("Q1", status="succeeded")
+    store.update("Q2", status="failed")
+    store.update("Q3", status="cancelled")
+    assert store.status_counts() == {"queued": 201, "running": 1, "succeeded": 1, "failed": 1, "cancelled": 1, "total": 205}
+
+
 def test_job_request_persistence_filters_and_conditional_transitions(tmp_path):
     store = VideoJobStore(str(tmp_path / "jobs.sqlite3"))
     store.create("A1", "user-1", "camera pans", {"duration": 7, "size": "16:9"})

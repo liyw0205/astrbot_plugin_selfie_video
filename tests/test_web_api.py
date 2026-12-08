@@ -9,9 +9,14 @@ from astrbot_plugin_selfie_video.core.config import normalize_config
 from astrbot_plugin_selfie_video import main as plugin_module
 from astrbot_plugin_selfie_video.webui import server as server_module
 from astrbot_plugin_selfie_video.webui.server import VideoWebServer
+from astrbot_plugin_selfie_video.core.constants import PLUGIN_VERSION
+from astrbot_plugin_selfie_video.core.store import VideoJobStore
 
 
 class FakeStore:
+    def status_counts(self):
+        return {"queued": 0, "running": 0, "succeeded": 1, "failed": 0, "cancelled": 0, "total": 1}
+
     def list_all_recent(self, limit):
         return [{"id": "A1", "status": "succeeded", "video_path": "/private/video.mp4", "video_url": "https://cdn.invalid/private.mp4"}]
 
@@ -90,6 +95,38 @@ class FakeVideoBackup:
     def delete_backup(self, backup_id):
         if backup_id != "a" * 32:
             raise ValueError("备份不存在")
+
+
+def test_sdk_fallback_loads_without_creating_a_host_bridge(tmp_path):
+    client = VideoWebServer(FakePlugin(tmp_path)).app.test_client()
+    response = client.get("/api/plugin/page/bridge-sdk.js")
+    assert response.status_code == 200
+    assert response.mimetype == "application/javascript"
+    assert "AstrBotPluginPage =" not in response.get_data(as_text=True)
+
+
+def test_health_requires_auth_counts_all_jobs_and_excludes_private_data(tmp_path):
+    plugin = FakePlugin(tmp_path)
+    plugin.store = VideoJobStore(str(tmp_path / "jobs.sqlite3"))
+    for index in range(205):
+        plugin.store.create(f"Q{index}", "private-user", "private-prompt")
+    plugin.store.update("Q0", status="running")
+    client = VideoWebServer(plugin).app.test_client()
+    assert client.get("/api/health").status_code == 401
+    assert client.get("/api/health?token=panel-secret").status_code == 401
+    health = client.get("/api/health", headers={"Authorization": "Bearer panel-secret"}).get_json()
+    assert health["version"] == PLUGIN_VERSION
+    assert health["enabled_channels"] == 1
+    assert health["enabled_models"] == 1
+    assert health["jobs"]["queued"] == 204
+    assert health["jobs"]["running"] == 1
+    assert health["jobs"]["total"] == 205
+    for private in ("panel-secret", "test-api-key", "private-user", "private-prompt", str(tmp_path)):
+        assert private not in str(health)
+    plugin.settings["video"]["enable"] = False
+    assert client.get("/api/health", headers={"Authorization": "Bearer panel-secret"}).get_json()["status"] == "disabled"
+    plugin.video_backup.restore_pending = True
+    assert client.get("/api/health", headers={"Authorization": "Bearer panel-secret"}).get_json()["status"] == "restore_pending"
 
 
 def test_config_api_requires_token_and_masks_secrets(tmp_path):

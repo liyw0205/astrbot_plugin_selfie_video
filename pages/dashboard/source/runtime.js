@@ -1,6 +1,12 @@
 (() => {
       const $ = (selector) => document.querySelector(selector);
-      const state = { token: sessionStorage.getItem("selfie-video-token") || "", apiBase: sessionStorage.getItem("selfie-video-api-base") || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
+      const storage = {
+        get(key) { try { return window.sessionStorage.getItem(key) || ""; } catch (_) { return ""; } },
+        set(key, value) { try { window.sessionStorage.setItem(key, value); } catch (_) {} },
+        remove(key) { try { window.sessionStorage.removeItem(key); } catch (_) {} },
+      };
+      const embedded = window.videoDashboardTransport.embedded();
+      const state = { token: embedded ? "" : storage.get("selfie-video-token"), apiBase: (embedded ? "" : storage.get("selfie-video-api-base")) || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, connecting: false, refreshing: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
       const iconButton = (icon, label, action, danger = false) => {
         const button = document.createElement("button"); button.type = "button"; button.className = `icon-button${danger ? " danger" : ""}`;
         button.title = label; button.setAttribute("aria-label", label); button.innerHTML = window.selfieIcons[icon] || "";
@@ -8,6 +14,32 @@
         return button;
       };
       const setMessage = (selector, text, error = false) => { const node = $(selector); node.textContent = text || ""; node.classList.toggle("error", Boolean(error)); };
+      const sectionErrors = new Map();
+      const loadSection = async (selector, action) => {
+        try {
+          await action();
+          if (sectionErrors.has(selector) && $(selector).textContent === sectionErrors.get(selector)) setMessage(selector, "");
+          $(selector).classList.remove("error"); sectionErrors.delete(selector);
+        }
+        catch (error) { sectionErrors.set(selector, error.message); setMessage(selector, error.message, true); }
+        setMessage("#dashboard-message", [...sectionErrors.values()].join("；"), sectionErrors.size > 0);
+        $("#connection-state").textContent = sectionErrors.size ? "部分数据未加载" : embedded ? "AstrBot 已连接" : "已连接";
+        $("#connection-state").classList.toggle("error", sectionErrors.size > 0);
+      };
+      let pendingConfirmation = null;
+      const confirmAction = (message) => {
+        if (pendingConfirmation) return Promise.resolve(false);
+        return new Promise(resolve => {
+          pendingConfirmation = {resolve, focus: document.activeElement};
+          $("#confirm-message").textContent = message; $("#confirm-overlay").hidden = false;
+          $("#confirm-cancel").focus();
+        });
+      };
+      const finishConfirmation = (accepted) => {
+        const pending = pendingConfirmation; pendingConfirmation = null;
+        $("#confirm-overlay").hidden = true;
+        if (pending) { pending.focus?.focus(); pending.resolve(accepted); }
+      };
       const api = async (path, options = {}) => {
         if (window.videoDashboardTransport.embedded()) return window.videoDashboardTransport.api(path, options);
         const base = state.apiBase.replace(/\/+$/, "");
@@ -20,16 +52,30 @@
         const value = channel.enabled_models !== undefined ? channel.enabled_models : (channel.models || channel.model || []);
         return Array.isArray(value) ? value : String(value).split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean);
       };
-      const showApp = (visible) => { $("#login-view").hidden = visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
+      const showApp = (visible) => { $("#login-view").hidden = embedded || visible; $("#embedded-view").hidden = !embedded || visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
       const loadConfig = async () => {
         const data = await api("/api/config");
         state.config = data;
         state.channels = data.video_channels || [];
-        state.capabilities = (await api("/api/capabilities")).targets || [];
+        state.capabilities = [];
         renderChannels();
         renderSettings();
-        await loadJobs();
-        await loadBackups();
+        showApp(true);
+        await Promise.all([
+          loadSection("#generation-message", async () => { state.capabilities = (await api("/api/capabilities")).targets || []; renderTestTargets(); }),
+          loadSection("#jobs-message", loadJobs),
+          loadSection("#backups-message", loadBackups),
+          loadSection("#status-service", loadHealth),
+        ]);
+      };
+      const loadHealth = async () => {
+        const health = await api("/api/health");
+        $("#status-version").textContent = health.version || "-";
+        const labels = {ready: "已启用", starting: "启动中", disabled: "已停用", restore_pending: "待重启恢复"};
+        $("#status-service").textContent = labels[health.status] || health.status || "未知";
+        $("#status-channels").textContent = health.enabled_channels ?? "-";
+        $("#status-models").textContent = health.enabled_models ?? "-";
+        for (const status of ["queued", "running", "succeeded", "failed"]) $("#status-" + status).textContent = health.jobs?.[status] ?? "-";
       };
       const renderChannels = () => {
         const body = $("#channelList"); body.replaceChildren();
@@ -73,7 +119,8 @@
           }
         }
         if ([...select.options].some(option => option.value === prior)) select.value = prior;
-        window.videoGenerationForm.update(state.capabilities);
+        $("#target-state").textContent = !select.options.length ? "暂无启用的视频模型" : !state.capabilities.length ? "模型能力尚未加载" : "";
+        window.videoGenerationForm.update(state.capabilities, state.config?.video?.enable !== false && !state.restorePending);
       };
       const renderSettings = () => {
         const video = state.config.video || {};
@@ -91,7 +138,7 @@
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
         $("#setting-blocked-users").value = Array.isArray(permission.blocked_users) ? permission.blocked_users.join("\n") : (permission.blocked_users || "");
-        window.videoGenerationForm.update(state.capabilities);
+        window.videoGenerationForm.update(state.capabilities, video.enable !== false && !state.restorePending);
       };
       const renderJobs = (jobs) => {
         const body = $("#jobs-body"); body.replaceChildren();
@@ -145,6 +192,7 @@
       const loadBackups = async () => {
         const result = await api("/api/backups");
         state.restorePending = result.restore_pending === true;
+        window.videoGenerationForm.update(state.capabilities, state.config?.video?.enable !== false && !state.restorePending);
         const body = $("#backups-body"); body.replaceChildren();
         $("#backups-empty").hidden = (result.items || []).length > 0;
         $("#create-backup").disabled = state.restorePending;
@@ -173,12 +221,12 @@
         } catch (error) { setMessage("#backups-message", error.message, true); }
       };
       const restoreBackup = async (backupId) => {
-        if (!confirm(`从备份 ${backupId} 替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
+        if (!await confirmAction(`从备份 ${backupId} 替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
         try { await api(`/api/backups/${encodeURIComponent(backupId)}/restore`, { method: "POST" }); setMessage("#backups-message", "恢复已准备；重启插件后生效。"); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
       };
       const deleteBackup = async (backupId) => {
-        if (!confirm(`删除备份 ${backupId}？`)) return;
+        if (!await confirmAction(`删除备份 ${backupId}？`)) return;
         try { await api(`/api/backups/${encodeURIComponent(backupId)}`, { method: "DELETE" }); setMessage("#backups-message", "备份已删除。"); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
       };
@@ -202,15 +250,16 @@
         $("#channel-name").focus();
       };
       const removeChannel = async (index) => {
-        if (!confirm(`删除渠道“${state.channels[index].name}”？`)) return;
+        if (!await confirmAction(`删除渠道“${state.channels[index].name}”？`)) return;
         try { await saveConfig("#config-message", {video_channels: state.channels.filter((item, i) => i !== index)}); }
         catch (error) { setMessage("#config-message", error.message, true); }
       };
       const saveConfig = async (messageSelector, patch = {}) => {
         const data = await api("/api/config", { method: "PUT", body: JSON.stringify(patch) });
         state.config = data.config; state.channels = data.config.video_channels || [];
-        state.capabilities = (await api("/api/capabilities")).targets || [];
+        await loadSection("#generation-message", async () => { state.capabilities = (await api("/api/capabilities")).targets || []; });
         renderChannels(); renderSettings();
+        await loadSection("#status-service", loadHealth);
         setMessage(messageSelector, "已保存。");
       };
       const playJob = async (jobId) => {
@@ -243,17 +292,22 @@
         catch (error) { setMessage("#jobs-message", error.message, true); }
       };
       const retryJob = async (jobId) => {
-        if (!confirm(`重新提交任务 ${jobId}？上游可能会再次计费。`)) return;
+        if (!await confirmAction(`重新提交任务 ${jobId}？上游可能会再次计费。`)) return;
         try { const result = await api(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" }); setMessage("#jobs-message", `已创建新任务 ${result.job_id}。`); await loadJobs(); }
         catch (error) { setMessage("#jobs-message", error.message, true); }
       };
       $("#login-form").addEventListener("submit", async (event) => {
         event.preventDefault(); state.token = $("#token-input").value.trim(); state.apiBase = $("#api-base-input").value.trim().replace(/\/+$/, "");
-        try { await loadConfig(); sessionStorage.setItem("selfie-video-token", state.token); sessionStorage.setItem("selfie-video-api-base", state.apiBase); showApp(true); setMessage("#login-message", ""); }
-        catch (error) { setMessage("#login-message", error.message, true); }
+        await enterApp();
       });
-      $("#logout-button").addEventListener("click", () => { sessionStorage.removeItem("selfie-video-token"); sessionStorage.removeItem("selfie-video-api-base"); state.token = ""; closePlayer(); document.querySelectorAll(".overlay").forEach(node => { node.hidden = true; }); $("#channel-key").value = ""; $("#token-input").value = ""; showApp(false); });
-      $("#reload-all").addEventListener("click", () => loadConfig().catch(error => setMessage("#config-message", error.message, true)));
+      $("#logout-button").addEventListener("click", () => { if (embedded) return; storage.remove("selfie-video-token"); storage.remove("selfie-video-api-base"); state.token = ""; closePlayer(); finishConfirmation(false); document.querySelectorAll(".overlay").forEach(node => { node.hidden = true; }); $("#channel-key").value = ""; $("#token-input").value = ""; showApp(false); });
+      $("#reload-all").addEventListener("click", async () => {
+        if (state.refreshing) return;
+        state.refreshing = true; $("#reload-all").disabled = true;
+        try { await loadConfig(); }
+        catch (error) { setMessage("#dashboard-message", error.message, true); }
+        finally { state.refreshing = false; $("#reload-all").disabled = false; }
+      });
       document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => {
         document.querySelectorAll("nav [data-tab]").forEach((item) => { item.setAttribute("aria-selected", String(item === button)); item.classList.toggle("active", item === button); });
         document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; });
@@ -318,7 +372,7 @@
         catch (error) { setMessage("#settings-message", error.message, true); }
       });
       $("#create-backup").addEventListener("click", async () => {
-        if (!confirm("创建包含任务记录与关联视频文件的本地 ZIP 备份？")) return;
+        if (!await confirmAction("创建包含任务记录与关联视频文件的本地 ZIP 备份？")) return;
         const button = $("#create-backup"); button.disabled = true;
         try { const result = await api("/api/backups", { method: "POST", body: "{}" }); setMessage("#backups-message", `备份已创建：${result.backup.id}`); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
@@ -327,7 +381,7 @@
       $("#restore-upload").addEventListener("click", async () => {
         const file = $("#backup-file").files[0];
         if (!file) { setMessage("#backups-message", "请选择 ZIP 备份文件。", true); return; }
-        if (!confirm(`从“${file.name}”替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
+        if (!await confirmAction(`从“${file.name}”替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
         const form = new FormData(); form.append("file", file);
         try {
           if (window.videoDashboardTransport.embedded()) await window.videoDashboardTransport.upload(file);
@@ -355,7 +409,7 @@
         let request;
         try { request = window.videoGenerationForm.request(); }
         catch (error) { setMessage("#generation-message", error.message, true); return; }
-        if (!confirm("这会向上游提交真实视频生成请求，可能产生费用。继续？")) return;
+        if (!await confirmAction("这会向上游提交真实视频生成请求，可能产生费用。继续？")) return;
         const button = $("#test-button"); button.disabled = true; setMessage("#generation-message", "正在提交…");
         try {
           const result = await api("/api/test", { method: "POST", body: JSON.stringify(request) });
@@ -363,7 +417,7 @@
           state.jobsPage = 0; $("#job-status").value = ""; $("#job-search").value = ""; await loadJobs();
         }
         catch (error) { setMessage("#generation-message", error.message, true); }
-        finally { button.disabled = !$("#test-target").value || state.restorePending; }
+        finally { button.disabled = !$("#test-target").value || state.restorePending || state.config?.video?.enable === false; }
       });
       $("#refresh-jobs").addEventListener("click", () => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)));
       $("#job-status").addEventListener("change", () => { state.jobsPage = 0; loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)); });
@@ -377,15 +431,50 @@
       $("#player-overlay").addEventListener("click", (event) => { if (event.target.id === "player-overlay") closePlayer(); });
       $("#player-overlay").querySelector("[data-close]").addEventListener("click", closePlayer);
       document.addEventListener("keydown", event => {
+        if (!$("#confirm-overlay").hidden) {
+          if (event.key === "Escape") { event.preventDefault(); finishConfirmation(false); }
+          if (event.key === "Tab") {
+            const buttons = [...$("#confirm-overlay").querySelectorAll("button")];
+            const index = buttons.indexOf(document.activeElement);
+            event.preventDefault(); buttons[(index + (event.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
+          }
+          return;
+        }
         if (event.key !== "Escape" || $("#selectPickerModal").classList.contains("show")) return;
         if (!$("#player-overlay").hidden) closePlayer();
         else $("#channel-overlay").hidden = true;
       });
+      $("#confirm-form").addEventListener("submit", event => { event.preventDefault(); finishConfirmation(true); });
+      for (const selector of ["#confirm-cancel", "#confirm-close"]) $(selector).addEventListener("click", () => finishConfirmation(false));
+      $("#confirm-overlay").addEventListener("click", event => { if (event.target.id === "confirm-overlay") finishConfirmation(false); });
+      const enterApp = async () => {
+        if (state.connecting) return;
+        state.connecting = true;
+        $("#embedded-retry").hidden = true; $("#login-form button").disabled = true;
+        setMessage(embedded ? "#embedded-message" : "#login-message", embedded ? "正在连接 AstrBot 管理通道..." : "正在登录...");
+        $("#embedded-title").textContent = "管理页连接中";
+        try {
+          await loadConfig();
+          if (!embedded) { storage.set("selfie-video-token", state.token); storage.set("selfie-video-api-base", state.apiBase); }
+          setMessage("#login-message", "");
+        } catch (error) {
+          showApp(false);
+          if (embedded) { $("#embedded-title").textContent = "管理页连接失败"; $("#embedded-retry").hidden = false; }
+          else { storage.remove("selfie-video-token"); state.token = ""; }
+          setMessage(embedded ? "#embedded-message" : "#login-message", error.message, true);
+        } finally { state.connecting = false; $("#login-form button").disabled = false; }
+      };
+      $("#embedded-retry").addEventListener("click", () => { window.videoDashboardTransport.retry(); void enterApp(); });
       $("#api-base-input").value = state.apiBase;
-      if (window.videoDashboardTransport.embedded()) {
-        state.token = ""; setMessage("#login-message", "正在连接 AstrBot 管理页…");
-        loadConfig().then(() => showApp(true)).catch(error => setMessage("#login-message", error.message, true));
-      } else if (state.token) { $("#token-input").value = state.token; loadConfig().then(() => showApp(true)).catch(() => { sessionStorage.removeItem("selfie-video-token"); state.token = ""; }); }
+      showApp(false);
+      if (embedded) { document.documentElement.classList.add("embedded-dashboard"); void enterApp(); }
+      else if (state.token) { $("#token-input").value = state.token; void enterApp(); }
       window.renderSelfieIcons();
-      setInterval(() => { if (!$("#app-view").hidden && !document.hidden) loadJobs().catch(() => {}); }, 5000);
+      let polling = false;
+      setInterval(async () => {
+        if (polling || state.connecting || state.refreshing || $("#app-view").hidden || document.hidden) return;
+        polling = true;
+        try { await Promise.all([loadSection("#jobs-message", loadJobs), loadSection("#status-service", loadHealth)]); }
+        finally { polling = false; }
+      }, 5000);
     })();

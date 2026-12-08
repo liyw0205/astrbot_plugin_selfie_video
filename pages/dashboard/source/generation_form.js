@@ -1,6 +1,7 @@
 (() => {
   const $ = selector => document.querySelector(selector);
   let capabilities = [];
+  let enabled = true;
   let mode = 'text';
   const current = () => {
     const [channel, model] = $('#test-target').value.split('\n');
@@ -28,7 +29,7 @@
     const cap = current();
     const labels = {v20: 'Agnes 2.0', v25: 'Agnes 2.5', v25_flash: 'Agnes 2.5 Flash', compatible: 'OpenAI 兼容'};
     $('#model-family').textContent = cap ? labels[cap.family] : '未选择模型';
-    $('#test-button').disabled = !cap;
+    $('#test-button').disabled = !cap || !enabled;
     $('#probe-button').disabled = !cap;
     $('#test-duration').min = cap?.min_duration || 1;
     $('#test-duration').max = cap?.max_duration || 60;
@@ -54,10 +55,11 @@
   $('#test-target').addEventListener('change', refresh);
   $('#latest-task-view').addEventListener('click', () => document.querySelector('[data-tab="jobs"]').click());
   window.videoGenerationForm = {
-    update(values) { capabilities = values || []; refresh(); },
+    update(values, available = true) { capabilities = values || []; enabled = available; refresh(); },
     request() {
       if (!$('#generation-form').reportValidity()) throw new Error('请检查生成参数。');
       const cap = current();
+      if (!enabled) throw new Error('视频生成已停用或正在等待恢复。');
       if (!cap) throw new Error('请先配置并选择视频模型。');
       const extra = {};
       if (cap.provider_type === 'agnes') extra.mode = mode;

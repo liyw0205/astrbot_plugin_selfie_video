@@ -47,7 +47,7 @@ def test_registered_bridge_routes_cover_common_management_and_files(host):
     plugin.context = Context()
     assert api.register() is True
     routes = {row[0]: row for row in calls}
-    for endpoint in ("config", "test", "capabilities", "jobs", "jobs/<job_id>/retry", "media/<job_id>/chunk", "backups/upload/restore"):
+    for endpoint in ("config", "health", "test", "capabilities", "jobs", "jobs/<job_id>/retry", "media/<job_id>/chunk", "backups/upload/restore"):
         assert f"/{PLUGIN_NAME}/{endpoint}" in routes
         assert f"/{PLUGIN_NAME}/page/{endpoint}" in routes
 
@@ -66,6 +66,17 @@ def test_dashboard_config_reuses_masking_and_preserves_keys_with_web_disabled(ho
     assert plugin.settings["video"]["default_duration"] == 7
     assert api.server.app.test_client().get("/api/config").status_code == 401
     assert api.server.app.test_client().get("/api/config", headers={"selfie_video.dashboard_auth": "true"}).status_code == 401
+
+
+def test_dashboard_health_works_without_web_listener_or_token(host):
+    api, plugin, request = host
+    plugin.settings["web"] = {"enable": False, "token": ""}
+    handler = api._json_handler("health", "/api/health")
+    health = asyncio.run(handler())["data"]["data"]
+    assert health["enabled_channels"] == 1
+    assert health["jobs"]["total"] == 1
+    request.username = None
+    assert asyncio.run(handler())["status"] == 401
 
 
 @pytest.mark.parametrize("username,plugin_name", [(None, PLUGIN_NAME), ("admin", "different-plugin")])

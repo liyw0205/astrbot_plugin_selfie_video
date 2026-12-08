@@ -6,7 +6,6 @@ async (page, options = {}) => {
   await page.addInitScript(({base}) => {
     const calls = [];
     window.__bridgeCalls = calls;
-    window.confirm = () => true;
     const headers = {'Authorization': 'Bearer offline-dashboard', 'Content-Type': 'application/json'};
     const unwrapHttp = async response => {
       const body = await response.json();
@@ -41,6 +40,7 @@ async (page, options = {}) => {
   if (await page.locator('#token-input').inputValue()) throw new Error('embedded mode populated Web Token');
   await page.locator('#test-prompt').fill('A slow camera move through a quiet scene.');
   await page.locator('#test-button').click();
+  await page.locator('#confirm-accept').click();
   await page.locator('#latest-task-status').filter({hasText: '已完成'}).waitFor({timeout: 25000});
   const id = await page.locator('#latest-task-id').textContent();
   await page.locator('[data-tab="jobs"]').click();

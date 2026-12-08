@@ -17,6 +17,7 @@ from werkzeug.serving import BaseWSGIServer, make_server
 
 from ..core.backup import MAX_ARCHIVE_BYTES, VideoBackupError
 from ..core.config import build_video_targets, normalize_config
+from ..core.constants import PLUGIN_VERSION
 from ..generation.video import (
     VideoGenerateRequest,
     VideoGenerationError,
@@ -204,6 +205,33 @@ class VideoWebServer:
         def index():
             path = os.path.join(self.plugin.plugin_root, "pages", "dashboard", "index.html")
             return send_file(path)
+
+        @self.app.get("/api/plugin/page/bridge-sdk.js")
+        def bridge_sdk_fallback():
+            # AstrBot serves its own SDK; standalone mode must not create a bridge.
+            return "/* Standalone dashboard: no parent bridge. */\n", 200, {"Content-Type": "application/javascript; charset=utf-8"}
+
+        @self.app.get("/api/health")
+        def get_health():
+            unauthorized = self._require_auth()
+            if unauthorized:
+                return unauthorized
+            settings = self.plugin.get_settings_snapshot()
+            targets = build_video_targets(settings)
+            loop = getattr(self.plugin, "_loop", None)
+            if self.plugin.video_backup.restore_pending:
+                status = "restore_pending"
+            elif settings.get("video", {}).get("enable") is False:
+                status = "disabled"
+            else:
+                status = "ready" if loop and loop.is_running() else "starting"
+            return jsonify({
+                "version": PLUGIN_VERSION,
+                "status": status,
+                "enabled_channels": sum(channel.get("enabled") is not False for channel in settings.get("video_channels", [])),
+                "enabled_models": len(targets),
+                "jobs": self.plugin.store.status_counts(),
+            })
 
         @self.app.get("/api/config")
         def get_config():

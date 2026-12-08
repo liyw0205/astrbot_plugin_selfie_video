@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <title>Selfie Video 管理面板</title>
-  <script>if (window.parent !== window || window.AstrBotPluginPage) document.documentElement.classList.add('embedded-dashboard');</script>
+  <script>if (window.parent !== window || window.AstrBotPluginPage || window.location.pathname.startsWith('/api/plugin/page/content/')) document.documentElement.classList.add('embedded-dashboard');</script>
   <style>
 /* Shared Selfie dashboard shell, channel rows and picker conventions. */
 :root {
@@ -54,6 +54,11 @@ main.app-shell { max-width: 1600px; padding: 24px 36px 44px; margin-left: 224px;
 main.app-shell * { min-width: 0; }
 .workspace-heading { display: flex; align-items: center; gap: 12px; min-height: 42px; margin-bottom: 24px; color: var(--muted); font-size: 12px; }
 .workspace-name { margin-left: auto; color: var(--text-secondary); }
+.runtime-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; margin: 0; padding: 0 0 20px; }
+.runtime-summary dt { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+.runtime-summary dd { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere; }
+#dashboard-message:not(:empty) { padding: 12px 0; border-top: 1px solid var(--line); }
+.connection.error { color: var(--danger); }
 main > section { padding: 24px 0; border-top: 1px solid var(--line); }
 .toolbar, .between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .toolbar { margin-bottom: 24px; }
@@ -132,9 +137,13 @@ video { display: block; width: 100%; max-height: 70dvh; aspect-ratio: 16 / 9; ob
 .login-box h1 { margin: 28px 0 20px; font-size: 20px; line-height: 28px; }
 .login-brand { display: flex; align-items: center; gap: 10px; color: var(--primary-strong); }
 .login-box form { display: grid; gap: 16px; }
-html.embedded-dashboard #login-form > label,
-html.embedded-dashboard #login-form > button,
+#embedded-view { display: none; }
+html.embedded-dashboard #login-view,
 html.embedded-dashboard #logout-button { display: none; }
+html.embedded-dashboard #embedded-view { display: grid; }
+#embedded-retry { margin-top: 20px; }
+.confirm-dialog { width: min(420px, 100%); }
+#confirm-message { overflow-wrap: anywhere; }
 .sidebar-backdrop { display: none; position: fixed; inset: 0; z-index: 15; background: #16182357; }
 .sidebar-logo-menu { display: none; position: fixed; left: 12px; top: 16px; z-index: 21; width: 42px; height: 42px; background: white; }
 .bento-mobile-menu { display: none; }
@@ -156,6 +165,7 @@ html.embedded-dashboard #logout-button { display: none; }
 }
 @media (max-width: 760px) {
   main.app-shell { padding: 16px 16px 28px; }
+  .runtime-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .generation-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .generation-options { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
   .generation-options h3, .generation-options details { grid-column: 1 / -1; }
@@ -190,6 +200,14 @@ html.embedded-dashboard #logout-button { display: none; }
       </form>
     </div>
   </section>
+  <section class="login-page" id="embedded-view" role="status" aria-live="polite">
+    <div class="login-box">
+      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <h1 id="embedded-title">管理页连接中</h1>
+      <p class="message" id="embedded-message">正在连接 AstrBot 管理通道...</p>
+      <button id="embedded-retry" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button>
+    </div>
+  </section>
   <div id="app-view" hidden>
     <header class="app-shell">
       <div class="header-brand"><span class="header-logo" data-icon="clapperboard"></span><div><h1>Selfie Video</h1><p class="header-sub">视频生成管理</p></div></div>
@@ -206,12 +224,21 @@ html.embedded-dashboard #logout-button { display: none; }
     <button id="sidebarLogoMenu" class="sidebar-logo-menu icon-button" type="button" aria-label="打开导航" title="打开导航" hidden><span data-icon="menu"></span></button>
     <main class="app-shell">
       <div class="workspace-heading"><button id="bentoMobileMenu" class="icon-button bento-mobile-menu" type="button" aria-label="打开导航" title="打开导航"><span data-icon="menu"></span></button><span>创作空间</span><span class="workspace-name">Selfie Video</span></div>
+      <dl class="runtime-summary" aria-label="运行概况">
+        <div><dt>版本</dt><dd id="status-version">-</dd></div>
+        <div><dt>生成服务</dt><dd id="status-service">读取中</dd></div>
+        <div><dt>启用渠道 / 模型</dt><dd><span id="status-channels">-</span> / <span id="status-models">-</span></dd></div>
+        <div><dt>排队 / 生成中</dt><dd><span id="status-queued">-</span> / <span id="status-running">-</span></dd></div>
+        <div><dt>完成 / 失败</dt><dd><span id="status-succeeded">-</span> / <span id="status-failed">-</span></dd></div>
+      </dl>
+      <div class="message error" id="dashboard-message" role="status" aria-live="polite"></div>
       <section id="panel-test">
         <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
         <form id="generation-form">
           <div class="generation-layout">
             <div class="generation-main">
               <label>渠道 / 模型<select id="test-target" required></select></label>
+              <div class="field-note" id="target-state" role="status"></div>
               <div id="generation-modes" class="segmented" role="group" aria-label="生成模式">
                 <button type="button" data-mode="text" aria-pressed="true">文生视频</button>
                 <button type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
@@ -299,7 +326,10 @@ html.embedded-dashboard #logout-button { display: none; }
     </form>
   </div>
   <div class="overlay" id="player-overlay" hidden><div class="dialog player-dialog" role="dialog" aria-modal="true" aria-label="视频结果"><div class="dialog-head"><h2>视频结果</h2><button class="icon-button" type="button" data-close="player-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div id="player-message" class="message" role="status"></div><video id="video-player" controls playsinline preload="metadata"></video></div></div>
+  <div class="overlay" id="confirm-overlay" hidden><form class="dialog confirm-dialog" id="confirm-form" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"><div class="dialog-head"><h2 id="confirm-title">确认操作</h2><button id="confirm-close" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><p id="confirm-message"></p><div class="dialog-actions"><button id="confirm-cancel" type="button">取消</button><button id="confirm-accept" class="primary" type="submit">确认</button></div></form></div>
   <div class="modal-mask" id="selectPickerModal" role="dialog" aria-modal="true" aria-labelledby="selectPickerTitle"><div class="modal select-picker-modal"><div class="modal-head"><h3 id="selectPickerTitle">选择选项</h3><button id="selectPickerClose" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div class="modal-body"><input id="selectPickerSearch" type="search" placeholder="搜索选项" aria-label="搜索选项"><div id="selectPickerOptions" class="select-picker-options"></div></div></div></div>
+  <!-- AstrBot replaces this URL with its authenticated page bridge. -->
+  <script id="astrbot-bridge-sdk" src="/api/plugin/page/bridge-sdk.js" defer></script>
   <script>
 // Lucide static 0.468.0 (ISC). See lucide-LICENSE.txt.
 window.selfieIcons = {
@@ -337,13 +367,22 @@ window.renderSelfieIcons = function (root = document) {
 /* AstrBot parent bridge conventions shared with Selfie Image. */
 (() => {
   const embedded = () => Boolean(window.AstrBotPluginPage) || window.parent !== window || window.location.pathname.startsWith('/api/plugin/page/content/');
-  const bridge = async () => {
-    const started = Date.now();
-    while (!window.AstrBotPluginPage && Date.now() - started < 12000) await new Promise(resolve => setTimeout(resolve, 25));
-    const value = window.AstrBotPluginPage;
-    if (!value) throw new Error('AstrBot 管理页连接未就绪。');
-    if (typeof value.ready === 'function') await value.ready();
-    return value;
+  const bounded = (operation, timeout, message) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), timeout);
+    Promise.resolve().then(operation).then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+  let readiness = null;
+  const bridge = () => {
+    if (!readiness) readiness = bounded(async () => {
+      const deadline = Date.now() + 12000;
+      while (!window.AstrBotPluginPage && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 25));
+      const value = window.AstrBotPluginPage;
+      if (!value) throw new Error('AstrBot 管理页连接未就绪。');
+      if (typeof value.ready === 'function') await value.ready();
+      if (typeof value.apiGet !== 'function' || typeof value.apiPost !== 'function') throw new Error('AstrBot 管理通道不可用。');
+      return value;
+    }, 12000, 'AstrBot 管理页连接超时，请重新连接或刷新框架页面。').catch(error => { readiness = null; throw error; });
+    return readiness;
   };
   const unwrap = raw => {
     let value = raw;
@@ -358,13 +397,24 @@ window.renderSelfieIcons = function (root = document) {
   const endpoint = path => String(path).split('?')[0].replace(/^\/api\//, '').replace(/^\/+/, '');
   window.videoDashboardTransport = {
     embedded,
+    retry() {
+      readiness = null;
+      if (!window.AstrBotPluginPage) {
+        const script = document.getElementById('astrbot-bridge-sdk');
+        if (script) {
+          const replacement = document.createElement('script');
+          replacement.id = script.id; replacement.src = script.src;
+          script.replaceWith(replacement);
+        }
+      }
+    },
     async api(path, options = {}) {
       const client = await bridge();
       const method = String(options.method || 'GET').toUpperCase();
       const query = Object.fromEntries(new URLSearchParams(String(path).split('?')[1] || ''));
-      if (method === 'GET') return unwrap(await client.apiGet(endpoint(path), query));
+      if (method === 'GET') return unwrap(await bounded(() => client.apiGet(endpoint(path), query), 20000, '管理接口响应超时。'));
       const body = options.body ? JSON.parse(options.body) : {};
-      return unwrap(await client.apiPost(`${endpoint(path)}${method === 'DELETE' ? '/delete' : ''}`, body));
+      return unwrap(await bounded(() => client.apiPost(`${endpoint(path)}${method === 'DELETE' ? '/delete' : ''}`, body), 20000, '管理接口响应超时。'));
     },
     async media(jobId, active = () => true) {
       const client = await bridge();
@@ -393,6 +443,7 @@ window.renderSelfieIcons = function (root = document) {
 (() => {
   const $ = selector => document.querySelector(selector);
   let capabilities = [];
+  let enabled = true;
   let mode = 'text';
   const current = () => {
     const [channel, model] = $('#test-target').value.split('\n');
@@ -420,7 +471,7 @@ window.renderSelfieIcons = function (root = document) {
     const cap = current();
     const labels = {v20: 'Agnes 2.0', v25: 'Agnes 2.5', v25_flash: 'Agnes 2.5 Flash', compatible: 'OpenAI 兼容'};
     $('#model-family').textContent = cap ? labels[cap.family] : '未选择模型';
-    $('#test-button').disabled = !cap;
+    $('#test-button').disabled = !cap || !enabled;
     $('#probe-button').disabled = !cap;
     $('#test-duration').min = cap?.min_duration || 1;
     $('#test-duration').max = cap?.max_duration || 60;
@@ -446,10 +497,11 @@ window.renderSelfieIcons = function (root = document) {
   $('#test-target').addEventListener('change', refresh);
   $('#latest-task-view').addEventListener('click', () => document.querySelector('[data-tab="jobs"]').click());
   window.videoGenerationForm = {
-    update(values) { capabilities = values || []; refresh(); },
+    update(values, available = true) { capabilities = values || []; enabled = available; refresh(); },
     request() {
       if (!$('#generation-form').reportValidity()) throw new Error('请检查生成参数。');
       const cap = current();
+      if (!enabled) throw new Error('视频生成已停用或正在等待恢复。');
       if (!cap) throw new Error('请先配置并选择视频模型。');
       const extra = {};
       if (cap.provider_type === 'agnes') extra.mode = mode;
@@ -555,7 +607,13 @@ window.renderSelfieIcons = function (root = document) {
 })();
 (() => {
       const $ = (selector) => document.querySelector(selector);
-      const state = { token: sessionStorage.getItem("selfie-video-token") || "", apiBase: sessionStorage.getItem("selfie-video-api-base") || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
+      const storage = {
+        get(key) { try { return window.sessionStorage.getItem(key) || ""; } catch (_) { return ""; } },
+        set(key, value) { try { window.sessionStorage.setItem(key, value); } catch (_) {} },
+        remove(key) { try { window.sessionStorage.removeItem(key); } catch (_) {} },
+      };
+      const embedded = window.videoDashboardTransport.embedded();
+      const state = { token: embedded ? "" : storage.get("selfie-video-token"), apiBase: (embedded ? "" : storage.get("selfie-video-api-base")) || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, connecting: false, refreshing: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
       const iconButton = (icon, label, action, danger = false) => {
         const button = document.createElement("button"); button.type = "button"; button.className = `icon-button${danger ? " danger" : ""}`;
         button.title = label; button.setAttribute("aria-label", label); button.innerHTML = window.selfieIcons[icon] || "";
@@ -563,6 +621,32 @@ window.renderSelfieIcons = function (root = document) {
         return button;
       };
       const setMessage = (selector, text, error = false) => { const node = $(selector); node.textContent = text || ""; node.classList.toggle("error", Boolean(error)); };
+      const sectionErrors = new Map();
+      const loadSection = async (selector, action) => {
+        try {
+          await action();
+          if (sectionErrors.has(selector) && $(selector).textContent === sectionErrors.get(selector)) setMessage(selector, "");
+          $(selector).classList.remove("error"); sectionErrors.delete(selector);
+        }
+        catch (error) { sectionErrors.set(selector, error.message); setMessage(selector, error.message, true); }
+        setMessage("#dashboard-message", [...sectionErrors.values()].join("；"), sectionErrors.size > 0);
+        $("#connection-state").textContent = sectionErrors.size ? "部分数据未加载" : embedded ? "AstrBot 已连接" : "已连接";
+        $("#connection-state").classList.toggle("error", sectionErrors.size > 0);
+      };
+      let pendingConfirmation = null;
+      const confirmAction = (message) => {
+        if (pendingConfirmation) return Promise.resolve(false);
+        return new Promise(resolve => {
+          pendingConfirmation = {resolve, focus: document.activeElement};
+          $("#confirm-message").textContent = message; $("#confirm-overlay").hidden = false;
+          $("#confirm-cancel").focus();
+        });
+      };
+      const finishConfirmation = (accepted) => {
+        const pending = pendingConfirmation; pendingConfirmation = null;
+        $("#confirm-overlay").hidden = true;
+        if (pending) { pending.focus?.focus(); pending.resolve(accepted); }
+      };
       const api = async (path, options = {}) => {
         if (window.videoDashboardTransport.embedded()) return window.videoDashboardTransport.api(path, options);
         const base = state.apiBase.replace(/\/+$/, "");
@@ -575,16 +659,30 @@ window.renderSelfieIcons = function (root = document) {
         const value = channel.enabled_models !== undefined ? channel.enabled_models : (channel.models || channel.model || []);
         return Array.isArray(value) ? value : String(value).split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean);
       };
-      const showApp = (visible) => { $("#login-view").hidden = visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
+      const showApp = (visible) => { $("#login-view").hidden = embedded || visible; $("#embedded-view").hidden = !embedded || visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
       const loadConfig = async () => {
         const data = await api("/api/config");
         state.config = data;
         state.channels = data.video_channels || [];
-        state.capabilities = (await api("/api/capabilities")).targets || [];
+        state.capabilities = [];
         renderChannels();
         renderSettings();
-        await loadJobs();
-        await loadBackups();
+        showApp(true);
+        await Promise.all([
+          loadSection("#generation-message", async () => { state.capabilities = (await api("/api/capabilities")).targets || []; renderTestTargets(); }),
+          loadSection("#jobs-message", loadJobs),
+          loadSection("#backups-message", loadBackups),
+          loadSection("#status-service", loadHealth),
+        ]);
+      };
+      const loadHealth = async () => {
+        const health = await api("/api/health");
+        $("#status-version").textContent = health.version || "-";
+        const labels = {ready: "已启用", starting: "启动中", disabled: "已停用", restore_pending: "待重启恢复"};
+        $("#status-service").textContent = labels[health.status] || health.status || "未知";
+        $("#status-channels").textContent = health.enabled_channels ?? "-";
+        $("#status-models").textContent = health.enabled_models ?? "-";
+        for (const status of ["queued", "running", "succeeded", "failed"]) $("#status-" + status).textContent = health.jobs?.[status] ?? "-";
       };
       const renderChannels = () => {
         const body = $("#channelList"); body.replaceChildren();
@@ -628,7 +726,8 @@ window.renderSelfieIcons = function (root = document) {
           }
         }
         if ([...select.options].some(option => option.value === prior)) select.value = prior;
-        window.videoGenerationForm.update(state.capabilities);
+        $("#target-state").textContent = !select.options.length ? "暂无启用的视频模型" : !state.capabilities.length ? "模型能力尚未加载" : "";
+        window.videoGenerationForm.update(state.capabilities, state.config?.video?.enable !== false && !state.restorePending);
       };
       const renderSettings = () => {
         const video = state.config.video || {};
@@ -646,7 +745,7 @@ window.renderSelfieIcons = function (root = document) {
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
         $("#setting-blocked-users").value = Array.isArray(permission.blocked_users) ? permission.blocked_users.join("\n") : (permission.blocked_users || "");
-        window.videoGenerationForm.update(state.capabilities);
+        window.videoGenerationForm.update(state.capabilities, video.enable !== false && !state.restorePending);
       };
       const renderJobs = (jobs) => {
         const body = $("#jobs-body"); body.replaceChildren();
@@ -700,6 +799,7 @@ window.renderSelfieIcons = function (root = document) {
       const loadBackups = async () => {
         const result = await api("/api/backups");
         state.restorePending = result.restore_pending === true;
+        window.videoGenerationForm.update(state.capabilities, state.config?.video?.enable !== false && !state.restorePending);
         const body = $("#backups-body"); body.replaceChildren();
         $("#backups-empty").hidden = (result.items || []).length > 0;
         $("#create-backup").disabled = state.restorePending;
@@ -728,12 +828,12 @@ window.renderSelfieIcons = function (root = document) {
         } catch (error) { setMessage("#backups-message", error.message, true); }
       };
       const restoreBackup = async (backupId) => {
-        if (!confirm(`从备份 ${backupId} 替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
+        if (!await confirmAction(`从备份 ${backupId} 替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
         try { await api(`/api/backups/${encodeURIComponent(backupId)}/restore`, { method: "POST" }); setMessage("#backups-message", "恢复已准备；重启插件后生效。"); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
       };
       const deleteBackup = async (backupId) => {
-        if (!confirm(`删除备份 ${backupId}？`)) return;
+        if (!await confirmAction(`删除备份 ${backupId}？`)) return;
         try { await api(`/api/backups/${encodeURIComponent(backupId)}`, { method: "DELETE" }); setMessage("#backups-message", "备份已删除。"); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
       };
@@ -757,15 +857,16 @@ window.renderSelfieIcons = function (root = document) {
         $("#channel-name").focus();
       };
       const removeChannel = async (index) => {
-        if (!confirm(`删除渠道“${state.channels[index].name}”？`)) return;
+        if (!await confirmAction(`删除渠道“${state.channels[index].name}”？`)) return;
         try { await saveConfig("#config-message", {video_channels: state.channels.filter((item, i) => i !== index)}); }
         catch (error) { setMessage("#config-message", error.message, true); }
       };
       const saveConfig = async (messageSelector, patch = {}) => {
         const data = await api("/api/config", { method: "PUT", body: JSON.stringify(patch) });
         state.config = data.config; state.channels = data.config.video_channels || [];
-        state.capabilities = (await api("/api/capabilities")).targets || [];
+        await loadSection("#generation-message", async () => { state.capabilities = (await api("/api/capabilities")).targets || []; });
         renderChannels(); renderSettings();
+        await loadSection("#status-service", loadHealth);
         setMessage(messageSelector, "已保存。");
       };
       const playJob = async (jobId) => {
@@ -798,17 +899,22 @@ window.renderSelfieIcons = function (root = document) {
         catch (error) { setMessage("#jobs-message", error.message, true); }
       };
       const retryJob = async (jobId) => {
-        if (!confirm(`重新提交任务 ${jobId}？上游可能会再次计费。`)) return;
+        if (!await confirmAction(`重新提交任务 ${jobId}？上游可能会再次计费。`)) return;
         try { const result = await api(`/api/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" }); setMessage("#jobs-message", `已创建新任务 ${result.job_id}。`); await loadJobs(); }
         catch (error) { setMessage("#jobs-message", error.message, true); }
       };
       $("#login-form").addEventListener("submit", async (event) => {
         event.preventDefault(); state.token = $("#token-input").value.trim(); state.apiBase = $("#api-base-input").value.trim().replace(/\/+$/, "");
-        try { await loadConfig(); sessionStorage.setItem("selfie-video-token", state.token); sessionStorage.setItem("selfie-video-api-base", state.apiBase); showApp(true); setMessage("#login-message", ""); }
-        catch (error) { setMessage("#login-message", error.message, true); }
+        await enterApp();
       });
-      $("#logout-button").addEventListener("click", () => { sessionStorage.removeItem("selfie-video-token"); sessionStorage.removeItem("selfie-video-api-base"); state.token = ""; closePlayer(); document.querySelectorAll(".overlay").forEach(node => { node.hidden = true; }); $("#channel-key").value = ""; $("#token-input").value = ""; showApp(false); });
-      $("#reload-all").addEventListener("click", () => loadConfig().catch(error => setMessage("#config-message", error.message, true)));
+      $("#logout-button").addEventListener("click", () => { if (embedded) return; storage.remove("selfie-video-token"); storage.remove("selfie-video-api-base"); state.token = ""; closePlayer(); finishConfirmation(false); document.querySelectorAll(".overlay").forEach(node => { node.hidden = true; }); $("#channel-key").value = ""; $("#token-input").value = ""; showApp(false); });
+      $("#reload-all").addEventListener("click", async () => {
+        if (state.refreshing) return;
+        state.refreshing = true; $("#reload-all").disabled = true;
+        try { await loadConfig(); }
+        catch (error) { setMessage("#dashboard-message", error.message, true); }
+        finally { state.refreshing = false; $("#reload-all").disabled = false; }
+      });
       document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => {
         document.querySelectorAll("nav [data-tab]").forEach((item) => { item.setAttribute("aria-selected", String(item === button)); item.classList.toggle("active", item === button); });
         document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; });
@@ -873,7 +979,7 @@ window.renderSelfieIcons = function (root = document) {
         catch (error) { setMessage("#settings-message", error.message, true); }
       });
       $("#create-backup").addEventListener("click", async () => {
-        if (!confirm("创建包含任务记录与关联视频文件的本地 ZIP 备份？")) return;
+        if (!await confirmAction("创建包含任务记录与关联视频文件的本地 ZIP 备份？")) return;
         const button = $("#create-backup"); button.disabled = true;
         try { const result = await api("/api/backups", { method: "POST", body: "{}" }); setMessage("#backups-message", `备份已创建：${result.backup.id}`); await loadBackups(); }
         catch (error) { setMessage("#backups-message", error.message, true); }
@@ -882,7 +988,7 @@ window.renderSelfieIcons = function (root = document) {
       $("#restore-upload").addEventListener("click", async () => {
         const file = $("#backup-file").files[0];
         if (!file) { setMessage("#backups-message", "请选择 ZIP 备份文件。", true); return; }
-        if (!confirm(`从“${file.name}”替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
+        if (!await confirmAction(`从“${file.name}”替换当前任务记录和视频文件？插件必须重启后才会应用。`)) return;
         const form = new FormData(); form.append("file", file);
         try {
           if (window.videoDashboardTransport.embedded()) await window.videoDashboardTransport.upload(file);
@@ -910,7 +1016,7 @@ window.renderSelfieIcons = function (root = document) {
         let request;
         try { request = window.videoGenerationForm.request(); }
         catch (error) { setMessage("#generation-message", error.message, true); return; }
-        if (!confirm("这会向上游提交真实视频生成请求，可能产生费用。继续？")) return;
+        if (!await confirmAction("这会向上游提交真实视频生成请求，可能产生费用。继续？")) return;
         const button = $("#test-button"); button.disabled = true; setMessage("#generation-message", "正在提交…");
         try {
           const result = await api("/api/test", { method: "POST", body: JSON.stringify(request) });
@@ -918,7 +1024,7 @@ window.renderSelfieIcons = function (root = document) {
           state.jobsPage = 0; $("#job-status").value = ""; $("#job-search").value = ""; await loadJobs();
         }
         catch (error) { setMessage("#generation-message", error.message, true); }
-        finally { button.disabled = !$("#test-target").value || state.restorePending; }
+        finally { button.disabled = !$("#test-target").value || state.restorePending || state.config?.video?.enable === false; }
       });
       $("#refresh-jobs").addEventListener("click", () => loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)));
       $("#job-status").addEventListener("change", () => { state.jobsPage = 0; loadJobs().catch((error) => setMessage("#jobs-message", error.message, true)); });
@@ -932,17 +1038,52 @@ window.renderSelfieIcons = function (root = document) {
       $("#player-overlay").addEventListener("click", (event) => { if (event.target.id === "player-overlay") closePlayer(); });
       $("#player-overlay").querySelector("[data-close]").addEventListener("click", closePlayer);
       document.addEventListener("keydown", event => {
+        if (!$("#confirm-overlay").hidden) {
+          if (event.key === "Escape") { event.preventDefault(); finishConfirmation(false); }
+          if (event.key === "Tab") {
+            const buttons = [...$("#confirm-overlay").querySelectorAll("button")];
+            const index = buttons.indexOf(document.activeElement);
+            event.preventDefault(); buttons[(index + (event.shiftKey ? buttons.length - 1 : 1)) % buttons.length].focus();
+          }
+          return;
+        }
         if (event.key !== "Escape" || $("#selectPickerModal").classList.contains("show")) return;
         if (!$("#player-overlay").hidden) closePlayer();
         else $("#channel-overlay").hidden = true;
       });
+      $("#confirm-form").addEventListener("submit", event => { event.preventDefault(); finishConfirmation(true); });
+      for (const selector of ["#confirm-cancel", "#confirm-close"]) $(selector).addEventListener("click", () => finishConfirmation(false));
+      $("#confirm-overlay").addEventListener("click", event => { if (event.target.id === "confirm-overlay") finishConfirmation(false); });
+      const enterApp = async () => {
+        if (state.connecting) return;
+        state.connecting = true;
+        $("#embedded-retry").hidden = true; $("#login-form button").disabled = true;
+        setMessage(embedded ? "#embedded-message" : "#login-message", embedded ? "正在连接 AstrBot 管理通道..." : "正在登录...");
+        $("#embedded-title").textContent = "管理页连接中";
+        try {
+          await loadConfig();
+          if (!embedded) { storage.set("selfie-video-token", state.token); storage.set("selfie-video-api-base", state.apiBase); }
+          setMessage("#login-message", "");
+        } catch (error) {
+          showApp(false);
+          if (embedded) { $("#embedded-title").textContent = "管理页连接失败"; $("#embedded-retry").hidden = false; }
+          else { storage.remove("selfie-video-token"); state.token = ""; }
+          setMessage(embedded ? "#embedded-message" : "#login-message", error.message, true);
+        } finally { state.connecting = false; $("#login-form button").disabled = false; }
+      };
+      $("#embedded-retry").addEventListener("click", () => { window.videoDashboardTransport.retry(); void enterApp(); });
       $("#api-base-input").value = state.apiBase;
-      if (window.videoDashboardTransport.embedded()) {
-        state.token = ""; setMessage("#login-message", "正在连接 AstrBot 管理页…");
-        loadConfig().then(() => showApp(true)).catch(error => setMessage("#login-message", error.message, true));
-      } else if (state.token) { $("#token-input").value = state.token; loadConfig().then(() => showApp(true)).catch(() => { sessionStorage.removeItem("selfie-video-token"); state.token = ""; }); }
+      showApp(false);
+      if (embedded) { document.documentElement.classList.add("embedded-dashboard"); void enterApp(); }
+      else if (state.token) { $("#token-input").value = state.token; void enterApp(); }
       window.renderSelfieIcons();
-      setInterval(() => { if (!$("#app-view").hidden && !document.hidden) loadJobs().catch(() => {}); }, 5000);
+      let polling = false;
+      setInterval(async () => {
+        if (polling || state.connecting || state.refreshing || $("#app-view").hidden || document.hidden) return;
+        polling = true;
+        try { await Promise.all([loadSection("#jobs-message", loadJobs), loadSection("#status-service", loadHealth)]); }
+        finally { polling = false; }
+      }, 5000);
     })();
   </script>
   <script>

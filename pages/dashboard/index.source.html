@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="icon" href="data:,">
   <title>Selfie Video 管理面板</title>
-  <script>if (window.parent !== window || window.AstrBotPluginPage) document.documentElement.classList.add('embedded-dashboard');</script>
+  <script>if (window.parent !== window || window.AstrBotPluginPage || window.location.pathname.startsWith('/api/plugin/page/content/')) document.documentElement.classList.add('embedded-dashboard');</script>
   <style>
 <!-- dashboard-source: styles.css -->
   </style>
@@ -21,6 +21,14 @@
         <button class="primary" type="submit">进入</button>
         <div class="message" id="login-message" role="status"></div>
       </form>
+    </div>
+  </section>
+  <section class="login-page" id="embedded-view" role="status" aria-live="polite">
+    <div class="login-box">
+      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <h1 id="embedded-title">管理页连接中</h1>
+      <p class="message" id="embedded-message">正在连接 AstrBot 管理通道...</p>
+      <button id="embedded-retry" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button>
     </div>
   </section>
   <div id="app-view" hidden>
@@ -39,12 +47,21 @@
     <button id="sidebarLogoMenu" class="sidebar-logo-menu icon-button" type="button" aria-label="打开导航" title="打开导航" hidden><span data-icon="menu"></span></button>
     <main class="app-shell">
       <div class="workspace-heading"><button id="bentoMobileMenu" class="icon-button bento-mobile-menu" type="button" aria-label="打开导航" title="打开导航"><span data-icon="menu"></span></button><span>创作空间</span><span class="workspace-name">Selfie Video</span></div>
+      <dl class="runtime-summary" aria-label="运行概况">
+        <div><dt>版本</dt><dd id="status-version">-</dd></div>
+        <div><dt>生成服务</dt><dd id="status-service">读取中</dd></div>
+        <div><dt>启用渠道 / 模型</dt><dd><span id="status-channels">-</span> / <span id="status-models">-</span></dd></div>
+        <div><dt>排队 / 生成中</dt><dd><span id="status-queued">-</span> / <span id="status-running">-</span></dd></div>
+        <div><dt>完成 / 失败</dt><dd><span id="status-succeeded">-</span> / <span id="status-failed">-</span></dd></div>
+      </dl>
+      <div class="message error" id="dashboard-message" role="status" aria-live="polite"></div>
       <section id="panel-test">
         <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
         <form id="generation-form">
           <div class="generation-layout">
             <div class="generation-main">
               <label>渠道 / 模型<select id="test-target" required></select></label>
+              <div class="field-note" id="target-state" role="status"></div>
               <div id="generation-modes" class="segmented" role="group" aria-label="生成模式">
                 <button type="button" data-mode="text" aria-pressed="true">文生视频</button>
                 <button type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
@@ -132,7 +149,10 @@
     </form>
   </div>
   <div class="overlay" id="player-overlay" hidden><div class="dialog player-dialog" role="dialog" aria-modal="true" aria-label="视频结果"><div class="dialog-head"><h2>视频结果</h2><button class="icon-button" type="button" data-close="player-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div id="player-message" class="message" role="status"></div><video id="video-player" controls playsinline preload="metadata"></video></div></div>
+  <div class="overlay" id="confirm-overlay" hidden><form class="dialog confirm-dialog" id="confirm-form" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"><div class="dialog-head"><h2 id="confirm-title">确认操作</h2><button id="confirm-close" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><p id="confirm-message"></p><div class="dialog-actions"><button id="confirm-cancel" type="button">取消</button><button id="confirm-accept" class="primary" type="submit">确认</button></div></form></div>
   <div class="modal-mask" id="selectPickerModal" role="dialog" aria-modal="true" aria-labelledby="selectPickerTitle"><div class="modal select-picker-modal"><div class="modal-head"><h3 id="selectPickerTitle">选择选项</h3><button id="selectPickerClose" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div class="modal-body"><input id="selectPickerSearch" type="search" placeholder="搜索选项" aria-label="搜索选项"><div id="selectPickerOptions" class="select-picker-options"></div></div></div></div>
+  <!-- AstrBot replaces this URL with its authenticated page bridge. -->
+  <script id="astrbot-bridge-sdk" src="/api/plugin/page/bridge-sdk.js" defer></script>
   <script>
 <!-- dashboard-source: icons.js -->
 <!-- dashboard-source: dashboard_transport.js -->

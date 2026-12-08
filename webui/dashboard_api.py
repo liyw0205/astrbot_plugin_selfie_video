@@ -40,6 +40,7 @@ class SelfieVideoDashboardAPI:
             return False
         entries = [
             ("config", ["GET", "POST", "PUT"], "/api/config"),
+            ("health", ["GET"], "/api/health"),
             ("capabilities", ["GET"], "/api/capabilities"),
             ("jobs", ["GET"], "/api/jobs"),
             ("jobs/<job_id>/cancel", ["POST"], "/api/jobs/<job_id>/cancel"),

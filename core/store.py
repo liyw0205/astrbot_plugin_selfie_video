@@ -129,6 +129,18 @@ class VideoJobStore:
             ).fetchone()
         return int(row["total"] if row else 0)
 
+    def status_counts(self) -> Dict[str, int]:
+        counts = dict.fromkeys(("queued", "running", "succeeded", "failed", "cancelled"), 0)
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT status, COUNT(*) AS total FROM video_jobs GROUP BY status"
+            ).fetchall()
+        for row in rows:
+            if row["status"] in counts:
+                counts[row["status"]] = int(row["total"])
+        counts["total"] = sum(counts.values())
+        return counts
+
     def latest_created_at(self, owner_id: str) -> float:
         with self._lock, self._connect() as connection:
             row = connection.execute(

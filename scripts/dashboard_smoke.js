@@ -12,10 +12,6 @@ async (page, options = {}) => {
     sessionStorage.removeItem('selfie-video-api-base');
   });
   await page.goto(base);
-  await page.evaluate(() => {
-    window.__confirmMessages = [];
-    window.confirm = message => { window.__confirmMessages.push(message); return true; };
-  });
   await page.locator('#token-input').fill('offline-dashboard');
   await page.locator('#login-form button').click();
   await page.locator('#app-view').waitFor({state: 'visible'});
@@ -37,6 +33,7 @@ async (page, options = {}) => {
   const generate = async () => {
     const prior = await page.locator('#latest-task-id').textContent();
     await page.locator('#test-button').click();
+    await page.locator('#confirm-accept').click();
     await page.waitForFunction(previous => {
       const id = document.querySelector('#latest-task-id').textContent;
       return id && id !== previous;
@@ -130,6 +127,7 @@ async (page, options = {}) => {
   await page.locator('#player-overlay [data-close]').click();
   await nav('backups');
   await page.locator('#create-backup').click();
+  await page.locator('#confirm-accept').click();
   await page.locator('#backups-body tr').waitFor();
   check((await page.locator('#backups-body tr').count()) >= 1, 'backup not created');
   await nav('test');
