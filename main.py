@@ -44,7 +44,7 @@ except Exception:
     def get_astrbot_data_path() -> str:
         return os.path.join(os.getcwd(), "data")
 
-from .core.config import build_video_targets, config_to_dict, normalize_config
+from .core.config import select_video_targets, config_to_dict, normalize_config
 from .core.backup import VideoBackupError, VideoBackupManager
 from .core.constants import (
     PLUGIN_AUTHOR,
@@ -402,7 +402,7 @@ class SelfieVideoPlugin(Star):
             raise ValueError("视频记录不存在或无权访问。")
         if row.get("status") in {"queued", "running"}:
             raise ValueError("任务仍在运行，不能重复提交。")
-        targets = build_video_targets(self.get_settings_snapshot())
+        targets = select_video_targets(self.get_settings_snapshot())
         if not targets:
             raise ValueError("没有可用视频渠道，请先配置 video_channels。")
         return self.submit_job(
@@ -545,7 +545,7 @@ class SelfieVideoPlugin(Star):
         if not prompt:
             yield event.plain_result("请提供视频提示词。")
             return
-        targets = build_video_targets(settings)
+        targets = select_video_targets(settings)
         if not targets:
             yield event.plain_result("没有可用视频渠道，请在插件配置中添加 video_channels。")
             return

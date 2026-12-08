@@ -1,6 +1,8 @@
 import copy
 import io
 import sys
+import threading
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -103,6 +105,117 @@ def test_sdk_fallback_loads_without_creating_a_host_bridge(tmp_path):
     assert response.status_code == 200
     assert response.mimetype == "application/javascript"
     assert "AstrBotPluginPage =" not in response.get_data(as_text=True)
+
+
+def test_model_inventory_uses_saved_key_for_renamed_draft_without_writing_config(tmp_path, monkeypatch):
+    plugin = FakePlugin(tmp_path)
+    server = VideoWebServer(plugin)
+    client = server.app.test_client()
+    headers = {"Authorization": "Bearer panel-secret"}
+    channel = client.get("/api/config", headers=headers).get_json()["video_channels"][0]
+    channel.update(name="renamed", models=[], enabled_models=[], models_cache=["old"])
+    captured = []
+
+    async def refresh(target):
+        captured.append(target)
+        return ["agnes-video-2.5", "vendor/custom-video", "chat-model"]
+
+    monkeypatch.setattr(server_module, "refresh_video_models", refresh)
+    assert client.post("/api/refresh-video-models", json={"channel": channel}).status_code == 401
+    response = client.post("/api/refresh-video-models", headers=headers, json={"channel": channel})
+    assert response.status_code == 200
+    assert response.get_json()["models"] == ["agnes-video-2.5", "vendor/custom-video", "chat-model"]
+    assert response.get_json()["updated_at"] > 0
+    assert captured[0].api_key == "test-api-key"
+    assert captured[0].model == ""
+    assert plugin.settings["video_channels"][0]["name"] == "primary"
+    assert "models_cache" not in plugin.settings["video_channels"][0]
+    assert "test-api-key" not in response.get_data(as_text=True)
+    channel.pop("channel_id")
+    assert client.post("/api/refresh-video-models", headers=headers, json={"channel": channel}).status_code == 400
+    assert len(captured) == 1
+
+
+def test_cache_persistence_disabled_drafts_and_copy_keep_credentials_private(tmp_path):
+    plugin = FakePlugin(tmp_path)
+    client = VideoWebServer(plugin).app.test_client()
+    headers = {"Authorization": "Bearer panel-secret"}
+    row = client.get("/api/config", headers=headers).get_json()["video_channels"][0]
+    row.update(models_cache=["catalog-b", "catalog-a", "catalog-b"], models_cache_updated_at=1700000000)
+    response = client.put("/api/config", headers=headers, json={"video_channels": [row]})
+    assert response.status_code == 200
+    assert plugin.settings["video_channels"][0]["models_cache"] == ["catalog-b", "catalog-a"]
+    assert plugin.settings["video_channels"][0]["models_cache_updated_at"] == 1700000000
+    assert "test-api-key" not in response.get_data(as_text=True)
+    copy_row = {**response.get_json()["config"]["video_channels"][0], "name": "copy", "channel_id": "", "copy_from_channel_id": row["channel_id"]}
+    response = client.put("/api/config", headers=headers, json={"video_channels": [row, copy_row]})
+    assert response.status_code == 200
+    assert plugin.settings["video_channels"][1]["api_key"] == "test-api-key"
+    assert "copy_from_channel_id" not in plugin.settings["video_channels"][1]
+    assert "test-api-key" not in response.get_data(as_text=True)
+    row.update(models=[], enabled_models=[], enabled=True, models_cache=["catalog-only"])
+    response = client.put("/api/config", headers=headers, json={"video_channels": [row]})
+    assert response.status_code == 200
+    assert plugin.settings["video_channels"][0]["enabled"] is False
+    assert client.get("/api/capabilities", headers=headers).get_json()["targets"] == []
+
+
+def test_priority_rename_model_removal_disabled_channel_and_mode_validation(tmp_path):
+    plugin = FakePlugin(tmp_path)
+    client = VideoWebServer(plugin).app.test_client()
+    headers = {"Authorization": "Bearer panel-secret"}
+    row = client.get("/api/config", headers=headers).get_json()["video_channels"][0]
+    row.update(models=["vendor/clip", "other"], enabled_models=["vendor/clip", "other"])
+    response = client.put("/api/config", headers=headers, json={"video_channels": [row], "enabled_video_model_priority": ["primary:vendor/clip", "vendor/clip", "primary/other"], "video_model_call_mode": "fixed"})
+    assert response.status_code == 200
+    assert plugin.settings["enabled_video_model_priority"] == ["primary/vendor/clip", "primary/other"]
+    row.update(name="renamed", enabled=False, enabled_models=["vendor/clip"])
+    response = client.put("/api/config", headers=headers, json={"video_channels": [row]})
+    assert response.status_code == 200
+    assert plugin.settings["enabled_video_model_priority"] == ["renamed/vendor/clip"]
+    assert client.get("/api/health", headers=headers).get_json()["candidate_models"] == 0
+    previous = copy.deepcopy(plugin.settings)
+    for patch in ({"video_model_call_mode": "invalid"}, {"enabled_video_model_priority": {}}, {"enabled_video_model_priority": ["unknown"]}, {"enabled_video_model_priority": [None]}, {"video_model_call_mode": []}):
+        assert client.put("/api/config", headers=headers, json=patch).status_code == 400
+        assert plugin.settings == previous
+
+
+def test_cache_validation_rejects_invalid_payload_without_changing_config(tmp_path):
+    plugin = FakePlugin(tmp_path)
+    client = VideoWebServer(plugin).app.test_client()
+    headers = {"Authorization": "Bearer panel-secret"}
+    row = client.get("/api/config", headers=headers).get_json()["video_channels"][0]
+    previous = copy.deepcopy(plugin.settings)
+    for patch in ({"models_cache": "not-list"}, {"models_cache": ["a\nb"]}, {"models_cache": [None]}, {"models_cache": ["a"] * 5001}, {"models_cache_updated_at": -1}, {"models_cache_updated_at": "tomorrow"}):
+        response = client.put("/api/config", headers=headers, json={"video_channels": [{**row, **patch}]})
+        assert response.status_code == 400
+        assert plugin.settings == previous
+
+
+def test_config_patches_are_atomic_across_standalone_and_bridge_servers(tmp_path):
+    plugin = FakePlugin(tmp_path)
+    plugin._config_lock = threading.RLock()
+    servers = [VideoWebServer(plugin), VideoWebServer(plugin)]
+    snapshot = plugin.get_settings_snapshot
+    def slow_snapshot():
+        result = snapshot()
+        time.sleep(0.01)
+        return result
+    plugin.get_settings_snapshot = slow_snapshot
+    results = []
+    barrier = threading.Barrier(2)
+    def update(server, patch):
+        barrier.wait()
+        results.append(server.dispatch_dashboard("PUT", "/api/config", payload=patch)[1])
+    threads = [threading.Thread(target=update, args=(servers[0], {"video_model_call_mode": "fixed"})), threading.Thread(target=update, args=(servers[1], {"video": {"max_concurrent_tasks": 3}}))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=3)
+        assert not thread.is_alive()
+    assert results == [200, 200]
+    assert plugin.settings["video_model_call_mode"] == "fixed"
+    assert plugin.settings["video"]["max_concurrent_tasks"] == 3
 
 
 def test_health_requires_auth_counts_all_jobs_and_excludes_private_data(tmp_path):

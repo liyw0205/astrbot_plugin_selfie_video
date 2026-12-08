@@ -66,6 +66,57 @@ def test_submit_and_cancel_before_runner_starts_keeps_terminal_state(tmp_path, m
     asyncio.run(scenario())
 
 
+def test_bot_and_retry_use_restricted_fixed_priority_candidates(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [
+        {"name": "first", "provider_type": "agnes", "model": "agnes-video-2.5"},
+        {"name": "preferred", "provider_type": "agnes", "model": "agnes-video-2.5"},
+    ], "enabled_video_model_priority": ["preferred/agnes-video-2.5"], "video_model_call_mode": "fixed"})
+    captured = []
+    def submit(owner_id, request, targets, event=None):
+        captured.append([(target.channel_name, target.model) for target in targets])
+        return "NEW"
+    plugin.submit_job = submit
+
+    class Event:
+        def get_sender_id(self):
+            return "fixture-user"
+        def get_message_str(self):
+            return "/视频 a quiet lake"
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        result = [item async for item in plugin.cmd_video(Event())]
+        assert "任务已受理" in result[0]
+        plugin.store.create("OLD", "fixture-user", "lake", {"prompt": "lake"})
+        plugin.store.update("OLD", status="failed")
+        assert plugin.retry_job("OLD", owner_id="fixture-user") == "NEW"
+        assert captured == [[("preferred", "agnes-video-2.5")]] * 2
+        await plugin.terminate()
+    asyncio.run(scenario())
+
+
+def test_channel_catalog_and_call_mode_survive_plugin_restart(tmp_path, monkeypatch):
+    from astrbot_plugin_selfie_video.webui.server import VideoWebServer
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
+        "name": "fixture", "provider_type": "agnes", "model": "agnes-video-2.5",
+        "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+    }]})
+    server = VideoWebServer(plugin)
+    masked = server._masked_settings(plugin.get_settings_snapshot())["video_channels"][0]
+    masked.update(models_cache=["custom/clip", "agnes-video-2.5"], models_cache_updated_at=1700000000)
+    data, status = server.dispatch_dashboard("PUT", "/api/config", payload={"video_channels": [masked], "video_model_call_mode": "random"})
+    assert status == 200, data
+    restarted = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    settings = restarted.get_settings_snapshot()
+    assert settings["video_channels"][0]["models_cache"] == ["custom/clip", "agnes-video-2.5"]
+    assert settings["video_channels"][0]["models_cache_updated_at"] == 1700000000
+    assert settings["video_model_call_mode"] == "random"
+    assert settings["video_channels"][0]["api_key"] == "fixture-key"
+
+
 def test_submit_from_web_thread_schedules_on_plugin_loop(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
 

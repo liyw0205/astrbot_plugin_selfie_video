@@ -6,9 +6,11 @@ import asyncio
 import copy
 import hashlib
 import hmac
+import math
 import os
 import sqlite3
 import threading
+import time
 from typing import Any, Dict
 from urllib.parse import urlsplit
 
@@ -16,14 +18,16 @@ from flask import Flask, jsonify, request, send_file
 from werkzeug.serving import BaseWSGIServer, make_server
 
 from ..core.backup import MAX_ARCHIVE_BYTES, VideoBackupError
-from ..core.config import build_video_targets, normalize_config
+from ..core.config import build_video_targets, canonical_video_priority, normalize_config, ordered_video_candidates
 from ..core.constants import PLUGIN_VERSION
 from ..generation.video import (
     VideoGenerateRequest,
     VideoGenerationError,
+    VideoTarget,
     build_create_payload,
     normalize_video_provider_type,
     probe_video_model,
+    refresh_video_models,
     video_model_capabilities,
 )
 
@@ -36,6 +40,7 @@ class VideoWebServer:
         self._server: BaseWSGIServer | None = None
         self._thread: threading.Thread | None = None
         self._dashboard_auth_marker = object()
+        self._settings_lock = getattr(plugin, "_config_lock", threading.RLock())
         self._register_routes()
 
     def _token(self) -> str:
@@ -124,6 +129,8 @@ class VideoWebServer:
             name = str(row.get("name") or "").strip()
             if not name or name in names:
                 raise ValueError("每个渠道都需要唯一名称。")
+            if len(name) > 80:
+                raise ValueError("渠道名称不能超过 80 个字符。")
             names.add(name)
             channel_id = str(row.get("channel_id") or "").strip()
             if not channel_id:
@@ -145,13 +152,25 @@ class VideoWebServer:
                 if isinstance(models, list)
                 else [value.strip() for value in str(models or "").replace(",", "\n").splitlines() if value.strip()]
             )
-            if not model_names:
-                raise ValueError(f"渠道 {name} 至少需要一个模型名。")
+            if "enabled_models" not in row:
+                row["enabled_models"] = model_names[:]
+            if not row["enabled_models"]:
+                row["enabled"] = False
             if len(set(model_names)) != len(model_names):
                 raise ValueError(f"渠道 {name} 的模型名不能重复。")
+            if len(model_names) > 5000 or any(len(model) > 256 for model in model_names):
+                raise ValueError(f"渠道 {name} 的模型配置超过大小限制。")
             if "enabled_models" in row:
                 if not isinstance(row["enabled_models"], list) or any(model not in model_names for model in row["enabled_models"]):
                     raise ValueError(f"渠道 {name} 的启用模型必须属于已配置模型列表。")
+            row["models"] = model_names
+            cache = row.get("models_cache", [])
+            if not isinstance(cache, list) or len(cache) > 5000 or any(not isinstance(model, str) or not model.strip() or len(model) > 256 or "\n" in model or "\r" in model for model in cache):
+                raise ValueError(f"渠道 {name} 的模型缓存必须是最多 5000 项的模型名列表。")
+            row["models_cache"] = list(dict.fromkeys(model.strip() for model in cache))
+            timestamp = row.get("models_cache_updated_at", 0)
+            if isinstance(timestamp, bool) or not isinstance(timestamp, (int, float)) or not math.isfinite(timestamp) or timestamp < 0:
+                raise ValueError(f"渠道 {name} 的模型缓存时间无效。")
             for field in ("model_extra", "extra_body"):
                 if field in row and not isinstance(row[field], dict):
                     raise ValueError(f"渠道 {name} 的 {field} 必须是 JSON 对象。")
@@ -164,16 +183,20 @@ class VideoWebServer:
             supplied_key = str(row.get("api_key") or "").strip()
             supplied_keys = row.get("api_keys") if isinstance(row.get("api_keys"), list) else []
             if not supplied_key and not supplied_keys:
-                old = previous_rows.get(channel_id) or previous_rows.get(f"name:{name}") or {}
+                copy_from = row.get("copy_from_channel_id")
+                if copy_from and copy_from not in previous_rows:
+                    raise ValueError("要复制的渠道不存在。")
+                old = (previous_rows.get(copy_from) if copy_from else previous_rows.get(channel_id) or previous_rows.get(f"name:{name}")) or {}
                 row["api_key"] = old.get("api_key") or old.get("apiKey") or ""
                 row["api_keys"] = old.get("api_keys") or []
             else:
                 row["api_key"] = supplied_key
                 row["api_keys"] = supplied_keys if supplied_keys else ([supplied_key] if supplied_key else [])
-            if not row.get("api_key") and not row.get("api_keys"):
+            if row.get("enabled", True) and not row.get("api_key") and not row.get("api_keys"):
                 raise ValueError(f"渠道 {name} 尚未配置 API Key。")
             row.pop("has_api_key", None)
             row.pop("apiKey", None)
+            row.pop("copy_from_channel_id", None)
             merged.append(row)
         return merged
 
@@ -230,6 +253,8 @@ class VideoWebServer:
                 "status": status,
                 "enabled_channels": sum(channel.get("enabled") is not False for channel in settings.get("video_channels", [])),
                 "enabled_models": len(targets),
+                "candidate_models": len(ordered_video_candidates(settings)),
+                "model_call_mode": settings.get("video_model_call_mode", "sequence"),
                 "jobs": self.plugin.store.status_counts(),
             })
 
@@ -250,6 +275,31 @@ class VideoWebServer:
                 for target in build_video_targets(self.plugin.get_settings_snapshot())
             ]})
 
+        @self.app.post("/api/refresh-video-models")
+        def refresh_channel_models():
+            unauthorized = self._require_auth()
+            if unauthorized:
+                return unauthorized
+            payload = request.get_json(silent=True)
+            if not isinstance(payload, dict) or not isinstance(payload.get("channel"), dict):
+                return jsonify({"error": "需要 channel 配置对象。"}), 400
+            channel = dict(payload["channel"])
+            # Inventory also works before the user has selected any model.
+            channel.update(models=["__catalog__"], enabled_models=["__catalog__"], enabled=True, model_provider_types={})
+            try:
+                channel = self._merge_channel_keys([channel], self.plugin.get_settings_snapshot().get("video_channels", []))[0]
+                target = VideoTarget(
+                    channel_name=channel["name"], provider_type=channel["provider_type"],
+                    base_url=channel["base_url"], api_key=channel.get("api_key", ""),
+                    api_keys=channel.get("api_keys", []), model="", proxy=channel.get("proxy", ""),
+                )
+                models = asyncio.run(refresh_video_models(target))
+            except (TypeError, ValueError) as exc:
+                return jsonify({"error": str(exc)}), 400
+            except VideoGenerationError as exc:
+                return jsonify({"error": str(exc)}), 502
+            return jsonify({"models": models, "updated_at": time.time()})
+
         @self.app.put("/api/config")
         def put_config():
             unauthorized = self._require_auth()
@@ -259,19 +309,29 @@ class VideoWebServer:
             if not isinstance(incoming, dict):
                 return jsonify({"error": "请求体必须是 JSON 对象。"}), 400
             try:
-                current = self.plugin.get_settings_snapshot()
-                channels = self._merge_channel_keys(
-                    incoming.get("video_channels", current.get("video_channels", [])),
-                    current.get("video_channels", []),
-                )
-                updated = normalize_config({
-                    **current,
-                    "video": {**current.get("video", {}), **(incoming.get("video") or {})},
-                    "video_channels": channels,
-                    "enabled_video_model_priority": incoming.get("enabled_video_model_priority", current.get("enabled_video_model_priority", [])),
-                    "permission": {**current.get("permission", {}), **(incoming.get("permission") or {})},
-                })
-                self.plugin.replace_settings(updated)
+                with self._settings_lock:
+                    current = self.plugin.get_settings_snapshot()
+                    channels = self._merge_channel_keys(
+                        incoming.get("video_channels", current.get("video_channels", [])),
+                        current.get("video_channels", []),
+                    )
+                    mode = incoming.get("video_model_call_mode", current.get("video_model_call_mode", "sequence"))
+                    if mode not in {"sequence", "random", "fixed"}:
+                        raise ValueError("模型调用模式只能是 sequence、random 或 fixed。")
+                    priority = canonical_video_priority(
+                        incoming.get("enabled_video_model_priority", current.get("enabled_video_model_priority", [])),
+                        channels, self._masked_settings(current)["video_channels"],
+                        strict="enabled_video_model_priority" in incoming,
+                    )
+                    updated = normalize_config({
+                        **current,
+                        "video": {**current.get("video", {}), **(incoming.get("video") or {})},
+                        "video_channels": channels,
+                        "enabled_video_model_priority": priority,
+                        "video_model_call_mode": mode,
+                        "permission": {**current.get("permission", {}), **(incoming.get("permission") or {})},
+                    })
+                    self.plugin.replace_settings(updated)
             except (TypeError, ValueError) as exc:
                 return jsonify({"error": str(exc)}), 400
             return jsonify({"ok": True, "config": self._masked_settings(self.plugin.get_settings_snapshot())})

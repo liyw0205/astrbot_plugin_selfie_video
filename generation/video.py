@@ -665,26 +665,29 @@ def _summarize_video_model(target: VideoTarget, response: Any) -> Dict[str, Any]
     }
 
 
-async def probe_video_model(
+async def _read_video_catalog(
     target: VideoTarget,
     *,
     session: Optional[aiohttp.ClientSession] = None,
-) -> Dict[str, Any]:
-    """Read model catalog metadata without creating a potentially billable task."""
+) -> Any:
     provider = normalize_video_provider_type(target.provider_type)
     if not provider:
         raise VideoGenerationError(f"不支持的视频协议：{target.provider_type}", stage="probe")
     endpoint = build_video_models_endpoint(target.base_url)
-    if not endpoint or not target.model:
-        raise VideoGenerationError("视频渠道缺少 Base URL 或模型名。", stage="probe")
+    if not endpoint:
+        raise VideoGenerationError("视频渠道缺少 Base URL。", stage="probe")
     keys = target.resolved_api_keys()
     if not keys:
         raise VideoGenerationError("视频渠道缺少 API Key。", stage="probe")
 
     owned_session = session is None
     client = session or aiohttp.ClientSession()
+    deadline = time.monotonic() + 18
     try:
         for index, api_key in enumerate(keys):
+            remaining = int(deadline - time.monotonic())
+            if remaining < 1:
+                raise VideoGenerationError("模型目录读取超时。", stage="probe")
             headers = {
                 "Authorization": f"Bearer {api_key}",
                 "Accept": "application/json",
@@ -697,7 +700,7 @@ async def probe_video_model(
                     endpoint,
                     headers=headers,
                     target=target,
-                    timeout=20,
+                    timeout=min(12, remaining),
                     stage="probe",
                     use_urllib=provider == "agnes",
                 )
@@ -705,11 +708,50 @@ async def probe_video_model(
                 if exc.status_code in {401, 402, 403, 429} and index + 1 < len(keys):
                     continue
                 raise
-            return _summarize_video_model(target, response)
+            return response
         raise VideoGenerationError("视频渠道模型目录检查失败。", stage="probe")
     finally:
         if owned_session:
             await client.close()
+
+
+async def probe_video_model(target: VideoTarget, *, session: Optional[aiohttp.ClientSession] = None) -> Dict[str, Any]:
+    """Read catalog metadata without creating a potentially billable task."""
+    if not target.model:
+        raise VideoGenerationError("视频渠道缺少模型名。", stage="probe")
+    return _summarize_video_model(target, await _read_video_catalog(target, session=session))
+
+
+async def refresh_video_models(target: VideoTarget) -> List[str]:
+    """Inventory every upstream model, preserving order without family filtering."""
+    try:
+        response = await asyncio.wait_for(_read_video_catalog(target), timeout=18)
+    except asyncio.TimeoutError as exc:
+        raise VideoGenerationError("模型目录读取超时，原缓存未改变。", stage="probe") from exc
+    rows = response
+    if isinstance(response, dict):
+        rows = response.get("data", response.get("models"))
+        if isinstance(rows, dict):
+            rows = rows.get("models", rows.get("data"))
+    if not isinstance(rows, list):
+        raise VideoGenerationError("上游没有返回可识别的模型列表。", stage="probe")
+    models: List[str] = []
+    seen: set[str] = set()
+    for row in rows:
+        value = row.get("id") or row.get("model") or row.get("name") if isinstance(row, dict) else row
+        if not isinstance(value, str) or not value.strip():
+            continue
+        model = value.strip()
+        if len(model) > 256 or any(char in model for char in "\r\n"):
+            raise VideoGenerationError("上游模型名称格式无效。", stage="probe")
+        if model not in seen:
+            seen.add(model)
+            models.append(model)
+        if len(models) > 5000:
+            raise VideoGenerationError("模型目录超过 5000 项限制。", stage="probe")
+    if rows and not models:
+        raise VideoGenerationError("上游目录中未识别到模型名称，原缓存未改变。", stage="probe")
+    return models
 
 
 def _request_json_urllib(

@@ -98,6 +98,18 @@
         <div id="channelList" class="channel-list"></div>
         <div class="empty" id="channels-empty" hidden>暂无视频渠道</div>
         <div class="message" id="config-message" role="status"></div>
+        <div class="priority-block" id="priority-block">
+          <div class="between"><h3>视频模型优先级</h3><button id="save-priority" class="primary icon-button" type="button" aria-label="保存优先级" title="保存优先级"><span data-icon="save"></span></button></div>
+          <div class="priority-picker">
+            <label>调用模式<select id="model-call-mode"><option value="sequence">顺序</option><option value="random">随机</option><option value="fixed">固定</option></select></label>
+            <label>渠道<select id="priority-channel"></select></label>
+            <label>模型<select id="priority-model"></select></label>
+            <div class="actions"><button id="add-priority" class="icon-button" type="button" aria-label="加入优先级" title="加入优先级"><span data-icon="plus"></span></button><button id="clear-priority" class="icon-button" type="button" aria-label="清空优先级" title="清空优先级"><span data-icon="trash-2"></span></button></div>
+          </div>
+          <textarea id="setting-priority" hidden></textarea>
+          <div id="priority-rows" class="model-list"></div>
+          <div class="message" id="priority-message" role="status"></div>
+        </div>
       </section>
       <section id="panel-jobs" hidden>
         <div class="toolbar"><h2>任务与记录</h2><button id="refresh-jobs" class="icon-button" type="button" aria-label="刷新任务" title="刷新任务"><span data-icon="refresh-cw"></span></button></div>
@@ -109,16 +121,18 @@
       <section id="panel-settings" hidden>
         <div class="toolbar"><h2>生成设置</h2><button class="primary icon-button" id="save-settings" type="button" aria-label="保存设置" title="保存设置"><span data-icon="save"></span></button></div>
         <div class="settings-grid">
+          <h3 class="wide settings-heading">生成与调度</h3>
           <label class="check-row wide"><input id="setting-enabled" type="checkbox" role="switch">启用视频生成</label>
           <label>默认时长（秒）<input id="setting-duration" type="number" min="1" max="60"></label>
           <label>并发任务数<input id="setting-concurrency" type="number" min="1" max="5"></label>
           <label>待处理任务上限<input id="setting-queue-limit" type="number" min="1" max="1000"></label>
           <label>单用户提交间隔（秒）<input id="setting-cooldown" type="number" min="0" max="86400"></label>
+          <h3 class="wide settings-heading">请求与存储</h3>
           <label>全局超时（秒）<input id="setting-timeout" type="number" min="30" max="1800"></label>
           <label>轮询间隔（秒）<input id="setting-poll" type="number" min="1" max="30"></label>
           <label>下载上限（MiB）<input id="setting-download" type="number" min="1" max="2048"></label>
           <label>保留最近视频数<input id="setting-retention" type="number" min="1" max="10000"></label>
-          <label class="wide">模型优先级<textarea id="setting-priority" placeholder="渠道名/模型名"></textarea></label>
+          <h3 class="wide settings-heading">账号权限</h3>
           <label>允许账号<textarea id="setting-usable-users"></textarea></label><label>禁止账号<textarea id="setting-blocked-users"></textarea></label>
         </div><div class="message" id="settings-message" role="status"></div>
       </section>
@@ -130,14 +144,14 @@
     </main>
   </div>
   <div class="overlay" id="channel-overlay" hidden>
-    <form class="dialog" id="channel-form" role="dialog" aria-modal="true" aria-labelledby="channel-title">
+    <form class="dialog channel-dialog" id="channel-form" role="dialog" aria-modal="true" aria-labelledby="channel-title">
       <div class="dialog-head"><h2 id="channel-title">添加渠道</h2><button class="icon-button" type="button" data-close="channel-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div>
       <input type="hidden" id="channel-index" value="-1">
       <div class="form-grid">
         <label>渠道名称<input id="channel-name" required maxlength="80"></label>
         <label>默认协议<select id="channel-provider"><option value="agnes">Agnes</option><option value="openai_video">OpenAI 兼容视频</option></select></label>
         <label class="wide">Base URL<input id="channel-base" type="url" required placeholder="https://host.example/v1"></label>
-        <div class="wide"><div class="between"><h3>模型</h3><button id="add-model-row" class="icon-button" type="button" aria-label="添加模型" title="添加模型"><span data-icon="plus"></span></button></div><div id="channel-model-rows" class="model-list"></div></div>
+        <div class="wide channel-model-editor"><div class="between"><h3>模型</h3><div class="actions"><span class="pill" id="enabled-model-count">启用 0</span><button id="refresh-channel-models" class="icon-button" type="button" aria-label="拉取模型" title="拉取模型"><span data-icon="refresh-cw"></span></button><button id="open-cache-models" type="button"><span data-icon="list-video"></span>缓存模型 <span id="cache-model-count">0</span></button><button id="add-model-row" class="icon-button" type="button" aria-label="添加模型" title="添加模型"><span data-icon="plus"></span></button></div></div><div class="field-note" id="cache-updated-at"></div><div id="channel-model-rows" class="model-list"></div><div id="channel-model-empty" class="empty">暂无配置模型</div></div>
         <textarea id="channel-models" hidden></textarea><textarea id="channel-model-providers" hidden></textarea>
         <label class="wide">API Key<textarea id="channel-key" autocomplete="new-password" placeholder="每行一个 Key"></textarea><span class="field-note" id="channel-key-state"></span></label>
         <label>代理 URL<input id="channel-proxy" type="url" placeholder="http://127.0.0.1:7890"></label>
@@ -148,6 +162,7 @@
       </div><div class="message" id="channel-message" role="status"></div><div class="dialog-actions"><button type="button" data-close="channel-overlay">取消</button><button class="primary" type="submit"><span data-icon="save"></span>保存渠道</button></div>
     </form>
   </div>
+  <div class="overlay" id="cache-models-overlay" hidden><div class="dialog cache-dialog" role="dialog" aria-modal="true" aria-labelledby="cache-models-title"><div class="dialog-head"><h2 id="cache-models-title">缓存模型</h2><button id="close-cache-models" class="icon-button" type="button" aria-label="关闭缓存模型" title="关闭缓存模型"><span data-icon="x"></span></button></div><label>搜索模型<input id="cache-search" type="search" maxlength="256" placeholder="模型名称"></label><div class="field-note" id="cache-models-summary" aria-live="polite"></div><div id="cache-model-rows" class="model-list"></div><div class="pagination"><button id="cache-prev" class="icon-button" type="button" aria-label="上一页模型" title="上一页模型"><span data-icon="arrow-left"></span></button><span id="cache-page"></span><button id="cache-next" class="icon-button" type="button" aria-label="下一页模型" title="下一页模型"><span data-icon="arrow-right"></span></button></div></div></div>
   <div class="overlay" id="player-overlay" hidden><div class="dialog player-dialog" role="dialog" aria-modal="true" aria-label="视频结果"><div class="dialog-head"><h2>视频结果</h2><button class="icon-button" type="button" data-close="player-overlay" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div id="player-message" class="message" role="status"></div><video id="video-player" controls playsinline preload="metadata"></video></div></div>
   <div class="overlay" id="confirm-overlay" hidden><form class="dialog confirm-dialog" id="confirm-form" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message"><div class="dialog-head"><h2 id="confirm-title">确认操作</h2><button id="confirm-close" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><p id="confirm-message"></p><div class="dialog-actions"><button id="confirm-cancel" type="button">取消</button><button id="confirm-accept" class="primary" type="submit">确认</button></div></form></div>
   <div class="modal-mask" id="selectPickerModal" role="dialog" aria-modal="true" aria-labelledby="selectPickerTitle"><div class="modal select-picker-modal"><div class="modal-head"><h3 id="selectPickerTitle">选择选项</h3><button id="selectPickerClose" class="icon-button" type="button" aria-label="关闭" title="关闭"><span data-icon="x"></span></button></div><div class="modal-body"><input id="selectPickerSearch" type="search" placeholder="搜索选项" aria-label="搜索选项"><div id="selectPickerOptions" class="select-picker-options"></div></div></div></div>
@@ -158,6 +173,7 @@
 <!-- dashboard-source: dashboard_transport.js -->
 <!-- dashboard-source: generation_form.js -->
 <!-- dashboard-source: channel_editor.js -->
+<!-- dashboard-source: model_priority.js -->
 <!-- dashboard-source: runtime.js -->
   </script>
   <script>

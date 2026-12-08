@@ -31,12 +31,18 @@ async function main() {
     const smoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_smoke.js'), 'utf8'));
     const result = await smoke(page, {base, screenshotRoot: screenshots});
     console.log(JSON.stringify(result));
+    await page.setViewportSize({width: 1440, height: 900});
+    await page.locator('#token-input').fill('offline-dashboard');
+    await page.locator('#login-form button').click();
+    await page.locator('#app-view').waitFor({state: 'visible'});
+    const modelsSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_models_smoke.js'), 'utf8'));
+    console.log(JSON.stringify(await modelsSmoke(page, {base, screenshotRoot: screenshots})));
     const embeddedPage = await browser.newPage();
     const bridgeSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_bridge_smoke.js'), 'utf8'));
     console.log(JSON.stringify(await bridgeSmoke(embeddedPage, {base, screenshotRoot: screenshots})));
     const sandboxedPage = await browser.newPage();
     const embedSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_embed_smoke.js'), 'utf8'));
-    console.log(JSON.stringify(await embedSmoke(sandboxedPage, {base, screenshotRoot: screenshots})));
+    console.log(JSON.stringify(await embedSmoke(sandboxedPage, {base, modelsSmoke, screenshotRoot: screenshots})));
   } finally {
     if (browser) await browser.close();
     if (server.exitCode === null) server.kill('SIGTERM');

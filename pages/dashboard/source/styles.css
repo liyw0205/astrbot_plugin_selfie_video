@@ -18,6 +18,8 @@ button.primary { background: var(--primary-weak); border-color: #bfddec; color: 
 button.primary:hover { background: #dceefa; }
 button.danger { background: #fff1f0; border-color: #efd0cd; color: var(--danger); }
 button:disabled { opacity: .5; cursor: not-allowed; }
+button:not(:disabled):active { transform: translateY(1px); }
+.icon-button svg { display: block; width: 18px; height: 18px; }
 button:focus-visible, input:focus, select:focus, textarea:focus { outline: 2px solid var(--primary); outline-offset: 2px; }
 [data-icon] { display: inline-flex; flex: 0 0 auto; }
 [data-icon] svg { display: block; width: 18px; height: 18px; }
@@ -90,7 +92,25 @@ main > section { padding: 24px 0; border-top: 1px solid var(--line); }
 .model-chip small { color: var(--muted); }
 .channel-state-toggle { margin-left: auto; }
 .model-list { display: grid; gap: 8px; margin-top: 10px; }
-.model-row { display: grid; grid-template-columns: 18px minmax(0, 1fr) 142px 38px; gap: 8px; align-items: center; }
+.model-row { display: grid; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.editor-model-row { grid-template-columns: 18px minmax(0, 1fr) 142px auto; }
+.actions { display: flex; align-items: center; gap: 4px; flex: 0 0 auto; }
+.model-row .name { overflow-wrap: anywhere; }
+.catalog-model-row { grid-template-columns: minmax(0, 1fr) 38px; }
+.priority-model-row { grid-template-columns: 24px minmax(0, 1fr) auto; }
+.priority-rank { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.priority-model-row small { display: block; color: var(--muted); font-size: 12px; }
+.priority-block { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); }
+.priority-picker { display: grid; grid-template-columns: 120px minmax(0, 1fr) minmax(0, 2fr) auto; gap: 12px; align-items: end; margin-top: 16px; }
+.settings-heading { padding: 16px 0 4px; border-bottom: 1px solid var(--line); }
+.settings-heading:first-child { padding-top: 0; }
+.channel-dialog { width: min(840px, 100%); }
+.channel-model-editor { padding: 16px 0; border-block: 1px solid var(--line); }
+.cache-dialog { width: min(640px, 100%); height: min(720px, calc(100dvh - 32px)); display: flex; flex-direction: column; gap: 12px; }
+.cache-dialog .dialog-head { margin-bottom: 0; }
+#cache-models-overlay { z-index: 120; }
+#cache-model-rows { flex: 1; min-height: 0; align-content: start; overflow: auto; overscroll-behavior: contain; }
+.cache-dialog .pagination { margin-top: 0; }
 .model-row input[type="checkbox"] { width: 18px; min-height: 18px; accent-color: var(--primary); }
 .model-row select { font-size: 12px; }
 .table-wrap { overflow-x: auto; max-width: 100%; border: 1px solid var(--line); border-radius: 6px; background: white; }
@@ -161,6 +181,10 @@ html.embedded-dashboard #embedded-view { display: grid; }
   .generation-options { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
   .generation-options h3, .generation-options details { grid-column: 1 / -1; }
   .settings-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .priority-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .editor-model-row { grid-template-columns: 18px minmax(0, 1fr) auto; }
+  .editor-model-row select { grid-column: 2; grid-row: 2; }
+  .editor-model-row .actions { grid-column: 3; grid-row: 1 / 3; }
   .job-filters { flex-wrap: wrap; }
   .job-filters label { min-width: 0; flex: 1; }
   main.app-shell table { min-width: 680px; }
@@ -169,9 +193,10 @@ html.embedded-dashboard #embedded-view { display: grid; }
 }
 @media (max-width: 460px) {
   .settings-grid, .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .model-row { grid-template-columns: 18px minmax(0, 1fr) 38px; }
-  .model-row select { grid-column: 2; grid-row: 2; }
-  .model-row .icon-button { grid-column: 3; grid-row: 1; }
+  .editor-model-row .actions { grid-column: 2; grid-row: 3; justify-content: flex-end; }
+  .editor-model-row { grid-template-columns: 18px minmax(0, 1fr); }
+  .priority-model-row { grid-template-columns: 24px minmax(0, 1fr); }
+  .priority-model-row .actions { grid-column: 2; justify-content: flex-end; }
   .channel-state-toggle { margin-left: 0; }
   .segmented button { padding: 8px 4px; font-size: 12px; }
 }

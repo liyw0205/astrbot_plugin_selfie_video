@@ -147,8 +147,10 @@ async (page, options = {}) => {
     await ui.locator('#bentoMobileMenu').click();
     await ui.locator('#reload-all').click();
     await ui.locator('#dashboard-message').filter({hasText: /^$/}).waitFor({state: 'attached'});
+    const models = options.modelsSmoke ? await options.modelsSmoke(page, {base, ui, screenshotRoot: options.screenshotRoot}) : null;
+    if (models && !await page.evaluate(() => window.__bridgeCalls.some(item => item.endpoint === 'refresh-video-models'))) throw new Error('model inventory bypassed parent bridge');
     if (errors.length) throw new Error(errors.join('\n'));
-    return {media, calls: calls.length, sdkLoads, storageRestricted: true, retry: true, partialDataFailure: true, pageErrors: errors.length};
+    return {media, calls: calls.length, sdkLoads, storageRestricted: true, retry: true, partialDataFailure: true, models, pageErrors: errors.length};
   } finally {
     await page.unroute(hostUrl, hostHandler);
     await page.unroute(contentUrl, contentHandler);

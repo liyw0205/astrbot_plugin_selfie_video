@@ -31,6 +31,7 @@
   "enabled_video_model_priority": [
     "agnes-primary/agnes-video-2.0"
   ],
+  "video_model_call_mode": "sequence",
   "permission": {
     "usable_users": "",
     "blocked_users": ""

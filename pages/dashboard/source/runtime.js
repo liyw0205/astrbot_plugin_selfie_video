@@ -41,12 +41,17 @@
         if (pending) { pending.focus?.focus(); pending.resolve(accepted); }
       };
       const api = async (path, options = {}) => {
-        if (window.videoDashboardTransport.embedded()) return window.videoDashboardTransport.api(path, options);
-        const base = state.apiBase.replace(/\/+$/, "");
-        const response = await fetch(`${base}${path}`, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${state.token}`, ...(options.headers || {}) } });
-        const data = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
-        return data;
+        const writing = path === "/api/config" && options.method === "PUT";
+        if (writing && state.configWriting) throw new Error("配置正在保存，请稍后操作。");
+        if (writing) state.configWriting = true;
+        try {
+          if (window.videoDashboardTransport.embedded()) return await window.videoDashboardTransport.api(path, options);
+          const base = state.apiBase.replace(/\/+$/, "");
+          const response = await fetch(`${base}${path}`, { ...options, headers: { "Content-Type": "application/json", Authorization: `Bearer ${state.token}`, ...(options.headers || {}) } });
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+          return data;
+        } finally { if (writing) state.configWriting = false; }
       };
       const modelsOf = (channel) => {
         const value = channel.enabled_models !== undefined ? channel.enabled_models : (channel.models || channel.model || []);
@@ -96,16 +101,23 @@
           });
           toggle.append(checkbox, document.createTextNode("启用"));
           const actions = document.createElement("div"); actions.className = "channel-actions";
-          actions.append(iconButton("pencil", "编辑渠道", () => openChannel(index)), iconButton("trash-2", "删除渠道", () => removeChannel(index), true));
+          actions.append(iconButton("pencil", "编辑渠道", () => openChannel(index)), iconButton("copy", "复制渠道", async () => {
+            const copy = {...channel, channel_id: "", copy_from_channel_id: channel.channel_id};
+            let suffix = 1; do { copy.name = `${channel.name.slice(0, 68)}-copy-${suffix++}`; } while (state.channels.some(item => item.name === copy.name));
+            try { await saveConfig("#config-message", {video_channels: [...state.channels, copy]}); }
+            catch (error) { setMessage("#config-message", error.message, true); }
+          }), iconButton("trash-2", "删除渠道", () => removeChannel(index), true));
           heading.append(name, badge, toggle, actions);
           const address = document.createElement("div"); address.className = "channel-address"; address.textContent = channel.base_url;
           const models = document.createElement("div"); models.className = "channel-models";
           const allModels = Array.isArray(channel.models) ? channel.models : modelsOf(channel);
-          for (const model of allModels) {
+          for (const model of allModels.slice(0, 12)) {
             const chip = document.createElement("span"); chip.className = "model-chip"; chip.append(document.createTextNode(model));
             const protocol = document.createElement("small"); protocol.textContent = modelsOf(channel).includes(model) ? (channel.model_provider_types?.[model] || channel.provider_type) : "停用";
             chip.append(protocol); models.append(chip);
           }
+          if (allModels.length > 12) { const more = document.createElement("span"); more.className = "field-note"; more.textContent = `另有 ${allModels.length - 12} 个模型`; models.append(more); }
+          const counts = document.createElement("span"); counts.className = "field-note"; counts.textContent = `启用 ${modelsOf(channel).length} / 缓存 ${channel.models_cache?.length || 0}`; models.append(counts);
           const key = document.createElement("span"); key.className = "field-note"; key.textContent = channel.has_api_key ? "密钥已配置" : "密钥未配置";
           models.append(key); row.append(heading, address, models); body.append(row);
         }
@@ -134,7 +146,7 @@
         $("#setting-download").value = video.max_download_mb ?? 512;
         $("#setting-retention").value = video.max_saved_videos ?? 100;
         $("#setting-enabled").checked = video.enable !== false;
-        $("#setting-priority").value = (state.config.enabled_video_model_priority || []).join("\n");
+        window.videoModelPriority.load(state.config);
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
         $("#setting-blocked-users").value = Array.isArray(permission.blocked_users) ? permission.blocked_users.join("\n") : (permission.blocked_users || "");
@@ -313,12 +325,25 @@
         document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; });
       }));
       $("#add-channel").addEventListener("click", () => openChannel());
+      $("#refresh-channel-models").addEventListener("click", () => {
+        for (const id of ["#channel-name", "#channel-base"]) if (!$(id).reportValidity()) return;
+        const prior = state.channels[Number($("#channel-index").value)] || {};
+        const keys = $("#channel-key").value.split(/[\n\r,;]+/).map(item => item.trim()).filter(Boolean);
+        void window.videoChannelEditor.refresh(api, {
+          ...prior, name: $("#channel-name").value.trim(), base_url: $("#channel-base").value.trim(),
+          provider_type: $("#channel-provider").value, proxy: $("#channel-proxy").value.trim(), api_key: keys[0] || "", api_keys: keys,
+        });
+      });
+      $("#save-priority").addEventListener("click", async () => {
+        const config = await window.videoModelPriority.save(api);
+        if (config) { state.config = config; state.channels = config.video_channels || []; renderChannels(); await loadSection("#status-service", loadHealth); }
+      });
       $("#channel-form").addEventListener("submit", async (event) => {
         event.preventDefault();
         const index = Number($("#channel-index").value);
         const prior = index >= 0 ? state.channels[index] : {};
         const apiKeys = $("#channel-key").value.split(/[\n\r,;]+/).map((item) => item.trim()).filter(Boolean);
-        if (index < 0 && !apiKeys.length) { setMessage("#channel-message", "新渠道必须填写 API Key。", true); return; }
+        if (index < 0 && !apiKeys.length && $("#channel-enabled").checked && $("#channel-models").value) { setMessage("#channel-message", "启用新渠道必须填写 API Key。", true); return; }
         let modelProviderTypes = {};
         try {
           modelProviderTypes = JSON.parse($("#channel-model-providers").value || "{}");
@@ -340,7 +365,7 @@
           api_keys: apiKeys,
           proxy: $("#channel-proxy").value.trim(),
           poll_interval: Number($("#channel-poll").value) || 5,
-          enabled: $("#channel-enabled").checked
+          enabled: $("#channel-enabled").checked && Boolean($("#channel-models").value)
         };
         const channels = index >= 0 ? state.channels.map((item, i) => i === index ? channel : item) : [...state.channels, channel];
         const submit = event.submitter || $("#channel-form button[type=submit]"); submit.disabled = true;
@@ -362,13 +387,12 @@
           max_download_mb: Number($("#setting-download").value) || 512,
           max_saved_videos: Number($("#setting-retention").value) || 100
         };
-        const enabled_video_model_priority = $("#setting-priority").value.split(/[\n,;]+/).map((item) => item.trim()).filter(Boolean);
         const permission = {
           ...state.config.permission,
           usable_users: $("#setting-usable-users").value,
           blocked_users: $("#setting-blocked-users").value
         };
-        try { await saveConfig("#settings-message", {video, enabled_video_model_priority, permission}); }
+        try { await saveConfig("#settings-message", {video, permission}); }
         catch (error) { setMessage("#settings-message", error.message, true); }
       });
       $("#create-backup").addEventListener("click", async () => {

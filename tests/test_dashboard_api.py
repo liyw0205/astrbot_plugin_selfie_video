@@ -47,7 +47,7 @@ def test_registered_bridge_routes_cover_common_management_and_files(host):
     plugin.context = Context()
     assert api.register() is True
     routes = {row[0]: row for row in calls}
-    for endpoint in ("config", "health", "test", "capabilities", "jobs", "jobs/<job_id>/retry", "media/<job_id>/chunk", "backups/upload/restore"):
+    for endpoint in ("config", "health", "test", "capabilities", "refresh-video-models", "jobs", "jobs/<job_id>/retry", "media/<job_id>/chunk", "backups/upload/restore"):
         assert f"/{PLUGIN_NAME}/{endpoint}" in routes
         assert f"/{PLUGIN_NAME}/page/{endpoint}" in routes
 
@@ -77,6 +77,28 @@ def test_dashboard_health_works_without_web_listener_or_token(host):
     assert health["jobs"]["total"] == 1
     request.username = None
     assert asyncio.run(handler())["status"] == 401
+
+
+def test_dashboard_inventory_uses_host_auth_and_saved_credentials_without_web_token(host, monkeypatch):
+    api, plugin, request = host
+    from astrbot_plugin_selfie_video.webui import server
+    captured = []
+    async def refresh(target):
+        captured.append(target)
+        return ["catalog-fixture"]
+    monkeypatch.setattr(server, "refresh_video_models", refresh)
+    plugin.settings["web"] = {"enable": False, "token": ""}
+    config = asyncio.run(api._json_handler("config", "/api/config")())["data"]["data"]
+    request.method = "POST"
+    request.payload = {"channel": config["video_channels"][0]}
+    handler = api._json_handler("refresh-video-models", "/api/refresh-video-models")
+    result = asyncio.run(handler())["data"]["data"]
+    assert result["models"] == ["catalog-fixture"]
+    assert captured[0].api_key == "test-api-key"
+    assert "test-api-key" not in str(result)
+    request.username = None
+    assert asyncio.run(handler())["status"] == 401
+    assert len(captured) == 1
 
 
 @pytest.mark.parametrize("username,plugin_name", [(None, PLUGIN_NAME), ("admin", "different-plugin")])

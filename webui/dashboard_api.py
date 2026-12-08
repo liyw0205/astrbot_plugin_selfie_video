@@ -46,6 +46,7 @@ class SelfieVideoDashboardAPI:
             ("jobs/<job_id>/cancel", ["POST"], "/api/jobs/<job_id>/cancel"),
             ("jobs/<job_id>/retry", ["POST"], "/api/jobs/<job_id>/retry"),
             ("probe", ["POST"], "/api/probe"),
+            ("refresh-video-models", ["POST"], "/api/refresh-video-models"),
             ("test", ["POST"], "/api/test"),
             ("backups", ["GET", "POST"], "/api/backups"),
             ("backups/<backup_id>/delete", ["POST"], "/api/backups/<backup_id>"),
