@@ -1,6 +1,10 @@
 # Selfie Video 视频生成
 
+<img src="logo.png" width="72" height="72" alt="Selfie Video">
+
 AstrBot 视频生成插件，当前优先支持 Agnes 2.0、2.5 与 2.5 Flash；保留 OpenAI 兼容异步视频协议。
+
+[更新日志](CHANGELOG.md)
 
 ## 安装与配置
 
@@ -58,7 +62,7 @@ Web 面板使用 Token 认证，提供渠道编辑、任务筛选、取消、重
 
 ## 开发与验证
 
-编辑 `pages/dashboard/index.source.html` 和 `pages/dashboard/source/` 后运行 `python scripts/build_dashboard.py`，将源码生成到 AstrBot 可直接加载的 `index.html`。公共模块的来源为同系列生图插件；本地 Lucide 图标附有许可证，不依赖外部 CDN。
+编辑 `pages/dashboard/index.source.html`、`pages/dashboard/source/` 或根目录 `logo.png` 后运行 `python scripts/build_dashboard.py`，将源码和 Logo 生成到 AstrBot 可直接加载的 `index.html`。Logo 复用同系列生图插件的图片，构建时内嵌，独立面板与受限内嵌页均无需额外图片请求。公共模块的来源为同系列生图插件；本地 Lucide 图标附有许可证，不依赖外部 CDN。
 
 运行 `pytest -q` 验证后端；运行 `python scripts/build_dashboard.py --check` 检查页面源码与产物一致。浏览器测试需 Node.js、Playwright Chromium 和 ffmpeg：`npm ci`、`npx playwright install chromium`、`npm run test:dashboard`。也可设置 `SELFIE_VIDEO_TEST_CLIP` 指向已有 MP4，跳过 ffmpeg。
 

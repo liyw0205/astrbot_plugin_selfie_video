@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 from pathlib import Path
 import re
 import sys
@@ -36,6 +37,9 @@ def render_dashboard_page(template: Path = TEMPLATE) -> str:
         return content
 
     rendered = INCLUDE_PATTERN.sub(include, template.read_text(encoding="utf-8"))
+    if "{{ dashboard_logo }}" in rendered:
+        logo = base64.b64encode((ROOT / "logo.png").read_bytes()).decode("ascii")
+        rendered = rendered.replace("{{ dashboard_logo }}", f"data:image/png;base64,{logo}")
     if "<!-- dashboard-source:" in rendered:
         raise ValueError("Invalid or unresolved Dashboard source directive")
     return rendered

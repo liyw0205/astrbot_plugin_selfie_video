@@ -12,6 +12,12 @@ async (page, options = {}) => {
     sessionStorage.removeItem('selfie-video-api-base');
   });
   await page.goto(base);
+  check(await page.locator('img.header-logo').count() === 3, 'brand logos missing');
+  await page.locator('#login-view img.header-logo').evaluate(async logo => {
+    await logo.decode();
+    const box = logo.getBoundingClientRect();
+    if (!logo.src.startsWith('data:image/png;base64,') || !logo.naturalWidth || box.width !== 36 || box.height !== 36) throw new Error('login logo did not render at stable dimensions');
+  });
   await page.locator('#token-input').fill('offline-dashboard');
   await page.locator('#login-form button').click();
   await page.locator('#app-view').waitFor({state: 'visible'});

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <link rel="icon" href="data:,">
+  <link rel="icon" type="image/png" href="{{ dashboard_logo }}">
   <title>Selfie Video 管理面板</title>
   <script>if (window.parent !== window || window.AstrBotPluginPage || window.location.pathname.startsWith('/api/plugin/page/content/')) document.documentElement.classList.add('embedded-dashboard');</script>
   <style>
@@ -13,7 +13,7 @@
 <body>
   <section class="login-page" id="login-view">
     <div class="login-box">
-      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <div class="login-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="36" height="36"><strong>Selfie Video</strong></div>
       <h1>管理登录</h1>
       <form id="login-form">
         <label>管理端地址<input id="api-base-input" type="url" autocomplete="url" required></label>
@@ -25,7 +25,7 @@
   </section>
   <section class="login-page" id="embedded-view" role="status" aria-live="polite">
     <div class="login-box">
-      <div class="login-brand"><span data-icon="clapperboard"></span><strong>Selfie Video</strong></div>
+      <div class="login-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="36" height="36"><strong>Selfie Video</strong></div>
       <h1 id="embedded-title">管理页连接中</h1>
       <p class="message" id="embedded-message">正在连接 AstrBot 管理通道...</p>
       <button id="embedded-retry" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button>
@@ -33,7 +33,7 @@
   </section>
   <div id="app-view" hidden>
     <header class="app-shell">
-      <div class="header-brand"><span class="header-logo" data-icon="clapperboard"></span><div><h1>Selfie Video</h1><p class="header-sub">视频生成管理</p></div></div>
+      <div class="header-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="36" height="36"><div><h1>Selfie Video</h1><p class="header-sub">视频生成管理</p></div></div>
       <nav class="page-nav" aria-label="主导航">
         <button type="button" data-tab="test" class="active" aria-selected="true"><span data-icon="video"></span>视频生成</button>
         <button type="button" data-tab="channels" aria-selected="false"><span data-icon="workflow"></span>模型渠道</button>

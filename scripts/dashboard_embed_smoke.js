@@ -86,6 +86,11 @@ async (page, options = {}) => {
     await ui.locator('#app-view').waitFor({state: 'visible', timeout: 18000}).catch(error => {
       throw new Error(`Embedded startup failed: ${errors.join('; ') || error.message}`);
     });
+    await ui.locator('.header-brand img.header-logo').evaluate(async logo => {
+      await logo.decode();
+      const box = logo.getBoundingClientRect();
+      if (!logo.src.startsWith('data:image/png;base64,') || !logo.naturalWidth || box.width !== 36 || box.height !== 36) throw new Error('sandbox logo did not render at stable dimensions');
+    });
     if (await ui.locator('#login-view').isVisible()) throw new Error('embedded mode exposed standalone login');
     if (await ui.locator('#token-input').inputValue()) throw new Error('embedded mode populated Web Token');
   };
