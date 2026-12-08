@@ -1,0 +1,13 @@
+{
+  "files": {
+    "bento-theme.css": {
+      "sha256": "a3ac55ed6d4f841ab894c3aa2b164bcd54874e10480bc4ed15b957f43fd2a7cf",
+      "source": "bento-theme.css"
+    },
+    "selfie-common.css": {
+      "sha256": "23d758c2002847c3eff7df1b240e65563081db45b27d09088e38769efd97e153",
+      "source": "styles.css"
+    }
+  },
+  "source": "astrbot_plugin_selfie_image/pages/dashboard/source"
+}

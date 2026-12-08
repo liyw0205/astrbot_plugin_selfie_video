@@ -37,12 +37,14 @@ async function main() {
     await page.locator('#app-view').waitFor({state: 'visible'});
     const modelsSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_models_smoke.js'), 'utf8'));
     console.log(JSON.stringify(await modelsSmoke(page, {base, screenshotRoot: screenshots})));
+    const styleSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_style_smoke.js'), 'utf8'));
+    console.log(JSON.stringify(await styleSmoke(page, {screenshotRoot: screenshots})));
     const embeddedPage = await browser.newPage();
     const bridgeSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_bridge_smoke.js'), 'utf8'));
     console.log(JSON.stringify(await bridgeSmoke(embeddedPage, {base, screenshotRoot: screenshots})));
     const sandboxedPage = await browser.newPage();
     const embedSmoke = vm.runInNewContext(fs.readFileSync(path.join(__dirname, 'dashboard_embed_smoke.js'), 'utf8'));
-    console.log(JSON.stringify(await embedSmoke(sandboxedPage, {base, modelsSmoke, screenshotRoot: screenshots})));
+    console.log(JSON.stringify(await embedSmoke(sandboxedPage, {base, modelsSmoke, styleSmoke, screenshotRoot: screenshots})));
   } finally {
     if (browser) await browser.close();
     if (server.exitCode === null) server.kill('SIGTERM');

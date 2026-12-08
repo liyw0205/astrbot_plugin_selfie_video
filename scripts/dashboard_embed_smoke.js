@@ -89,7 +89,7 @@ async (page, options = {}) => {
     await ui.locator('.header-brand img.header-logo').evaluate(async logo => {
       await logo.decode();
       const box = logo.getBoundingClientRect();
-      if (!logo.src.startsWith('data:image/png;base64,') || !logo.naturalWidth || box.width !== 36 || box.height !== 36) throw new Error('sandbox logo did not render at stable dimensions');
+      if (!logo.src.startsWith('data:image/png;base64,') || !logo.naturalWidth || box.width !== 34 || box.height !== 34) throw new Error('sandbox logo did not render at stable dimensions');
     });
     if (await ui.locator('#login-view').isVisible()) throw new Error('embedded mode exposed standalone login');
     if (await ui.locator('#token-input').inputValue()) throw new Error('embedded mode populated Web Token');
@@ -124,7 +124,7 @@ async (page, options = {}) => {
     const calls = await page.evaluate(() => window.__bridgeCalls);
     if (!calls.some(item => item.endpoint === 'test' && item.action === 'post')) throw new Error('generation bypassed parent bridge');
     if (!calls.some(item => item.endpoint?.endsWith('/chunk'))) throw new Error('playback bypassed protected chunks');
-    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/embedded-jobs.png`, fullPage: true});
+    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/embedded-jobs.png`});
 
     scenario = 'ready-failure';
     await page.goto(hostUrl);
@@ -147,15 +147,16 @@ async (page, options = {}) => {
     await ui.locator('#dashboard-message').filter({hasText: '备份接口暂不可用'}).waitFor();
     const mobile = page.frames().find(frame => frame.url() === contentUrl);
     if (await mobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)) throw new Error('embedded mobile page overflowed');
-    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/embedded-mobile.png`, fullPage: true});
+    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/embedded-mobile.png`});
     await page.evaluate(() => { window.__backupsFailure = false; });
     await ui.locator('#bentoMobileMenu').click();
     await ui.locator('#reload-all').click();
     await ui.locator('#dashboard-message').filter({hasText: /^$/}).waitFor({state: 'attached'});
     const models = options.modelsSmoke ? await options.modelsSmoke(page, {base, ui, screenshotRoot: options.screenshotRoot}) : null;
     if (models && !await page.evaluate(() => window.__bridgeCalls.some(item => item.endpoint === 'refresh-video-models'))) throw new Error('model inventory bypassed parent bridge');
+    const styles = options.styleSmoke ? await options.styleSmoke(page, {ui, screenshotRoot: options.screenshotRoot, screenshotPrefix: 'sandbox-unified'}) : null;
     if (errors.length) throw new Error(errors.join('\n'));
-    return {media, calls: calls.length, sdkLoads, storageRestricted: true, retry: true, partialDataFailure: true, models, pageErrors: errors.length};
+    return {media, calls: calls.length, sdkLoads, storageRestricted: true, retry: true, partialDataFailure: true, models, styles, pageErrors: errors.length};
   } finally {
     await page.unroute(hostUrl, hostHandler);
     await page.unroute(contentUrl, contentHandler);

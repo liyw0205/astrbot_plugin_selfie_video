@@ -23,7 +23,7 @@
   };
   const markDirty = () => { dirty = true; $('#priority-message').classList.remove('error'); $('#priority-message').textContent = '有未保存的优先级更改'; render(); };
   const action = (icon, label, handler, disabled = false) => {
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'icon-button';
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'icon-button secondary';
     button.title = label; button.setAttribute('aria-label', label); button.innerHTML = window.selfieIcons[icon] || ''; button.disabled = disabled || saving;
     button.addEventListener('click', handler); return button;
   };

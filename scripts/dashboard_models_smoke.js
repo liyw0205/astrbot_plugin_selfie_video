@@ -108,7 +108,7 @@ async (page, options = {}) => {
     await page.setViewportSize({width, height: 844});
     const layout = await ui.locator('#panel-channels').evaluate(element => ({width: element.clientWidth, scroll: element.scrollWidth}));
     check(layout.scroll <= layout.width + 1, `priority overflowed at ${width}`);
-    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/models-priority-${width}.png`, fullPage: true});
+    if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/models-priority-${width}.png`, fullPage: ui === page});
   }
   await edit();
   const delayed = async route => {

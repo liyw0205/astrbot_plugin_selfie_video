@@ -8,7 +8,7 @@
       const embedded = window.videoDashboardTransport.embedded();
       const state = { token: embedded ? "" : storage.get("selfie-video-token"), apiBase: (embedded ? "" : storage.get("selfie-video-api-base")) || window.location.origin, config: null, channels: [], capabilities: [], playerUrl: "", restorePending: false, connecting: false, refreshing: false, jobsPage: 0, jobsSequence: 0, mediaSequence: 0 };
       const iconButton = (icon, label, action, danger = false) => {
-        const button = document.createElement("button"); button.type = "button"; button.className = `icon-button${danger ? " danger" : ""}`;
+        const button = document.createElement("button"); button.type = "button"; button.className = `icon-button ${danger ? "danger" : "secondary"}`;
         button.title = label; button.setAttribute("aria-label", label); button.innerHTML = window.selfieIcons[icon] || "";
         button.addEventListener("click", () => Promise.resolve(action()).catch(error => setMessage("#jobs-message", error.message, true)));
         return button;
@@ -57,7 +57,7 @@
         const value = channel.enabled_models !== undefined ? channel.enabled_models : (channel.models || channel.model || []);
         return Array.isArray(value) ? value : String(value).split(/[\n,;]+/).map((part) => part.trim()).filter(Boolean);
       };
-      const showApp = (visible) => { $("#login-view").hidden = embedded || visible; $("#embedded-view").hidden = !embedded || visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); };
+      const showApp = (visible) => { $("#login-view").hidden = embedded || visible; $("#embedded-view").hidden = !embedded || visible; $("#app-view").hidden = !visible; document.body.classList.toggle("authed", visible); document.documentElement.classList.toggle("embedded-dashboard-ready", embedded && visible); };
       const loadConfig = async () => {
         const data = await api("/api/config");
         state.config = data;
@@ -86,11 +86,15 @@
         const body = $("#channelList"); body.replaceChildren();
         $("#channels-empty").hidden = state.channels.length > 0;
         for (const [index, channel] of state.channels.entries()) {
-          const row = document.createElement("article"); row.className = "channel-card";
-          const heading = document.createElement("div"); heading.className = "channel-heading";
+          const row = document.createElement("article"); row.className = "card channel-card";
+          const heading = document.createElement("div"); heading.className = "channel-row";
+          const details = document.createElement("div");
           const name = document.createElement("strong"); name.textContent = channel.name;
-          const badge = document.createElement("span"); badge.className = "pill"; badge.textContent = channel.provider_type === "agnes" ? "Agnes" : "OpenAI 兼容";
+          const summary = document.createElement("div"); summary.className = "actions channel-summary";
+          const cache = document.createElement("span"); cache.className = "pill gray"; cache.textContent = `缓存 ${channel.models_cache?.length || 0}`;
+          const count = document.createElement("span"); count.className = "pill green"; count.textContent = `启用模型 ${modelsOf(channel).length}`;
           const toggle = document.createElement("label"); toggle.className = "check-row channel-state-toggle";
+          const status = document.createElement("span"); status.className = `pill${channel.enabled === false ? " gray" : ""}`; status.textContent = channel.enabled === false ? "已停用" : "使用中";
           const checkbox = document.createElement("input"); checkbox.type = "checkbox"; checkbox.checked = channel.enabled !== false; checkbox.setAttribute("role", "switch"); checkbox.setAttribute("aria-label", `启用渠道 ${channel.name}`);
           checkbox.addEventListener("change", async () => {
             checkbox.disabled = true;
@@ -99,27 +103,15 @@
             catch (error) { checkbox.checked = channel.enabled !== false; setMessage("#config-message", error.message, true); }
             finally { checkbox.disabled = false; }
           });
-          toggle.append(checkbox, document.createTextNode("启用"));
-          const actions = document.createElement("div"); actions.className = "channel-actions";
+          toggle.append(status, checkbox); summary.append(cache, count, toggle); details.append(name, summary);
+          const actions = document.createElement("div"); actions.className = "actions channel-actions";
           actions.append(iconButton("pencil", "编辑渠道", () => openChannel(index)), iconButton("copy", "复制渠道", async () => {
             const copy = {...channel, channel_id: "", copy_from_channel_id: channel.channel_id};
             let suffix = 1; do { copy.name = `${channel.name.slice(0, 68)}-copy-${suffix++}`; } while (state.channels.some(item => item.name === copy.name));
             try { await saveConfig("#config-message", {video_channels: [...state.channels, copy]}); }
             catch (error) { setMessage("#config-message", error.message, true); }
           }), iconButton("trash-2", "删除渠道", () => removeChannel(index), true));
-          heading.append(name, badge, toggle, actions);
-          const address = document.createElement("div"); address.className = "channel-address"; address.textContent = channel.base_url;
-          const models = document.createElement("div"); models.className = "channel-models";
-          const allModels = Array.isArray(channel.models) ? channel.models : modelsOf(channel);
-          for (const model of allModels.slice(0, 12)) {
-            const chip = document.createElement("span"); chip.className = "model-chip"; chip.append(document.createTextNode(model));
-            const protocol = document.createElement("small"); protocol.textContent = modelsOf(channel).includes(model) ? (channel.model_provider_types?.[model] || channel.provider_type) : "停用";
-            chip.append(protocol); models.append(chip);
-          }
-          if (allModels.length > 12) { const more = document.createElement("span"); more.className = "field-note"; more.textContent = `另有 ${allModels.length - 12} 个模型`; models.append(more); }
-          const counts = document.createElement("span"); counts.className = "field-note"; counts.textContent = `启用 ${modelsOf(channel).length} / 缓存 ${channel.models_cache?.length || 0}`; models.append(counts);
-          const key = document.createElement("span"); key.className = "field-note"; key.textContent = channel.has_api_key ? "密钥已配置" : "密钥未配置";
-          models.append(key); row.append(heading, address, models); body.append(row);
+          heading.append(details, actions); row.append(heading); body.append(row);
         }
         renderTestTargets();
       };
@@ -163,7 +155,7 @@
           for (const [index, value] of values.entries()) {
             const cell = document.createElement("td"); cell.textContent = value || "-";
             if (index === 0) cell.className = "mono";
-            if (index === 1) { cell.className = "status"; cell.classList.add(job.status); }
+            if (index === 1) { const badge = document.createElement("span"); badge.className = `job-status ${job.status}`; badge.textContent = value; cell.replaceChildren(badge); }
             if (index === 2 && job.error) { const detail = document.createElement("div"); detail.className = "message error"; detail.textContent = job.error; cell.append(detail); }
             row.append(cell);
           }
@@ -322,7 +314,7 @@
       });
       document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => {
         document.querySelectorAll("nav [data-tab]").forEach((item) => { item.setAttribute("aria-selected", String(item === button)); item.classList.toggle("active", item === button); });
-        document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; });
+        document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; section.classList.toggle("active", !section.hidden); });
       }));
       $("#add-channel").addEventListener("click", () => openChannel());
       $("#refresh-channel-models").addEventListener("click", () => {

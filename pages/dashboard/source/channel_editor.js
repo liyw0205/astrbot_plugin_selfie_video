@@ -3,7 +3,7 @@
   const $ = selector => document.querySelector(selector);
   const strings = value => [...new Set((Array.isArray(value) ? value : String(value || '').split(/[\n,;]+/)).map(item => String(item).trim()).filter(Boolean))];
   const button = (icon, label, action, danger = false) => {
-    const node = document.createElement('button'); node.type = 'button'; node.className = `icon-button${danger ? ' danger' : ''}`;
+    const node = document.createElement('button'); node.type = 'button'; node.className = `icon-button ${danger ? 'danger' : 'secondary'}`;
     node.title = label; node.setAttribute('aria-label', label); node.innerHTML = window.selfieIcons[icon] || '';
     node.addEventListener('click', action); return node;
   };

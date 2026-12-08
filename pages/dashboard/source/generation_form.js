@@ -13,6 +13,7 @@
     document.querySelectorAll('[data-mode]').forEach(button => {
       button.disabled = !(cap?.modes || ['text']).includes(button.dataset.mode);
       button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
+      button.classList.toggle('active', button.dataset.mode === mode);
     });
     $('#keyframe-fields').hidden = mode !== 'keyframe';
     $('#reference-fields').hidden = mode !== 'reference';
@@ -100,14 +101,14 @@
       $('#latest-task').hidden = false;
       $('#latest-task-id').textContent = id;
       $('#latest-task-status').textContent = '排队中';
-      $('#latest-task-status').className = 'status queued';
+      $('#latest-task-status').className = 'job-status queued';
     },
     jobs(rows) {
       const row = rows.find(item => item.id === $('#latest-task-id').textContent);
       if (!row) return;
       const labels = {queued: '排队中', running: '生成中', succeeded: '已完成', failed: '失败', cancelled: '已取消'};
       $('#latest-task-status').textContent = labels[row.status] || row.status;
-      $('#latest-task-status').className = `status ${row.status}`;
+      $('#latest-task-status').className = `job-status ${row.status}`;
     },
   };
 })();
