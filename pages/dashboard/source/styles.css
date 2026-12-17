@@ -1,17 +1,16 @@
-/* Video-only adapters. Shared shell and theme come from Selfie Image unchanged. */
+/* Video-only controls layered over the shared Selfie Image dashboard. */
 * { letter-spacing: 0 !important; }
 [hidden] { display: none !important; }
 body { font-size: 14px; line-height: 1.5; }
 body.authed #app-view { display: contents; }
-body.authed main.app-shell { max-width: none; }
-body.authed main.app-shell > section { border: 0; border-radius: 0; box-shadow: none; }
-body.authed header.app-shell .topline::after { content: none; }
 header.app-shell .header-brand > div { min-width: 0; }
 .header-brand h1 { line-height: 1.4; }
 .header-logo { display: block; flex: 0 0 auto; object-fit: cover; }
-#pageNav button::before { content: none; }
 [data-icon] { display: inline-flex; flex: 0 0 auto; }
 [data-icon] svg, .icon-button svg { display: block; width: 18px; height: 18px; }
+#pageNav button::before { content: none !important; }
+#pageNav button [data-icon] { color: var(--primary); }
+#pageNav button.active [data-icon] { color: #3730a3; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 36px; width: 36px; height: 36px; min-height: 36px; padding: 4px; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 38px; }
 button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
@@ -23,6 +22,8 @@ body.authed #pageNav button.nav-expanded { transform: scale(1.04); }
 .connection { display: inline-flex; align-items: center; gap: 8px; color: var(--ok); font-size: 10px; padding: 4px 10px; }
 .connection::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .connection.error { color: var(--danger); }
+.connection.loading { color: var(--muted); }
+body.authed header.app-shell .topline::after { content: none; }
 .bento-mobile-menu { display: none; margin: 0 0 16px; }
 .toolbar, .between { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .toolbar { margin-bottom: 12px; }
@@ -51,6 +52,9 @@ textarea { display: block; }
 .runtime-summary dt { color: var(--muted); font-size: 11px; font-weight: 650; }
 .runtime-summary dd { margin: 4px 0 0; font-size: 15px; font-weight: 700; overflow-wrap: anywhere; }
 #dashboard-message:not(:empty) { margin: 0 0 16px; }
+#panel-base > .between { margin-bottom: 10px; }
+#panel-base .runtime-summary { margin-bottom: 0; }
+#panel-base .bento-hero::after { content: none; }
 #generation-modes button:disabled { display: none; }
 #generation-form > .form-grid { margin-top: 12px; }
 #test-prompt { min-height: 150px; }
@@ -119,12 +123,14 @@ td:nth-child(3) { max-width: 300px; }
 video { display: block; width: 100%; max-height: 70dvh; aspect-ratio: 16 / 9; object-fit: contain; background: #101010; }
 .confirm-dialog { width: min(460px, 100%); }
 #confirm-message { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.login-box { border-radius: 8px; }
-.login-brand { display: flex; align-items: center; gap: 10px; }
-.login-brand .header-logo { width: 36px; height: 36px; border-radius: 8px; }
 .login-box h1 { margin: 16px 0 12px; }
+.login-brand { display: flex; align-items: center; gap: 10px; }
+.login-brand strong { font-size: 13px; }
+.login-brand .header-logo { width: 36px; height: 36px; border-radius: 8px; }
 .login-box form { display: grid; gap: 12px; }
 .login-box label { margin: 0; }
+.login-box .actions { margin-top: 0; }
+.login-box .status:empty { display: none; }
 #embedded-view { display: none; }
 html.embedded-dashboard #login-view, html.embedded-dashboard #logout-button { display: none; }
 html.embedded-dashboard:not(.embedded-dashboard-ready) #embedded-view { display: flex; }
@@ -140,10 +146,14 @@ html.embedded-dashboard:not(.embedded-dashboard-ready) #embedded-view { display:
 }
 @media (max-width: 640px) {
   .runtime-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #panel-base .bento-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid, .priority-model-picker { grid-template-columns: minmax(0, 1fr); }
   .priority-model-row { grid-template-columns: 24px minmax(0, 1fr); }
   .priority-model-row .actions { grid-column: 2; justify-content: flex-end; }
   .dialog { width: calc(100vw - 20px); padding: 12px; }
+}
+@media (max-width: 360px) {
+  #panel-base .bento-quick { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 460px) {
   .editor-model-row { grid-template-columns: 18px minmax(0, 1fr); }

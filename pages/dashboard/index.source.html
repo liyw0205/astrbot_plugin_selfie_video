@@ -21,11 +21,12 @@
     <div class="login-box">
       <div class="login-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="36" height="36"><strong>Selfie Video</strong></div>
       <h1>管理登录</h1>
+      <p class="muted">请输入管理端地址和口令后进入。</p>
       <form id="login-form">
         <label>管理端地址<input id="api-base-input" type="url" autocomplete="url" required></label>
         <label>管理口令<input id="token-input" type="password" autocomplete="current-password" required></label>
-        <button class="primary" type="submit">进入</button>
-        <div class="message" id="login-message" role="status"></div>
+        <div class="actions"><button class="ok" type="submit">进入</button></div>
+        <div class="status" id="login-message" role="status"></div>
       </form>
     </div>
   </section>
@@ -33,35 +34,53 @@
     <div class="login-box">
       <div class="login-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="36" height="36"><strong>Selfie Video</strong></div>
       <h1 id="embedded-title">管理页连接中</h1>
-      <p class="message" id="embedded-message">正在连接 AstrBot 管理通道...</p>
-      <button id="embedded-retry" type="button" hidden><span data-icon="refresh-cw"></span>重新连接</button>
+      <p class="muted" id="embedded-message">正在连接 AstrBot 管理通道...</p>
+      <button id="embedded-retry" class="secondary" type="button" hidden>重新连接</button>
     </div>
   </section>
   <div id="app-view" hidden>
     <header id="dashboardSidebar" class="app-shell">
-      <div class="header-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="34" height="34"><div><p class="header-eyebrow">Selfie Video</p><h1>视频生成管理</h1><p class="header-sub">渠道、生成与记录</p></div></div>
+      <div class="header-brand"><img class="header-logo" src="{{ dashboard_logo }}" alt="" width="34" height="34"><div><p class="header-eyebrow">Selfie Video</p><h1>视频生成管理</h1><p class="header-sub">渠道、创作与任务记录</p></div></div>
       <nav id="pageNav" class="page-nav" aria-label="主导航">
-        <button type="button" data-tab="test" class="active" aria-selected="true"><span data-icon="video"></span>视频生成</button>
+        <button type="button" data-tab="base" class="active" aria-current="page"><span data-icon="clapperboard"></span>工作台</button>
+        <button type="button" data-tab="test" aria-selected="false"><span data-icon="video"></span>快速生成</button>
+        <button type="button" data-tab="jobs" aria-selected="false"><span data-icon="list-video"></span>生成记录</button>
         <button type="button" data-tab="channels" aria-selected="false"><span data-icon="workflow"></span>模型渠道</button>
-        <button type="button" data-tab="jobs" aria-selected="false"><span data-icon="list-video"></span>任务与记录</button>
-        <button type="button" data-tab="settings" aria-selected="false"><span data-icon="settings"></span>生成设置</button>
-        <button type="button" data-tab="backups" aria-selected="false"><span data-icon="database-backup"></span>数据备份</button>
+        <button type="button" data-tab="settings" aria-selected="false"><span data-icon="settings"></span>配置管理</button>
+        <button type="button" data-tab="backups" aria-selected="false"><span data-icon="database-backup"></span>备份管理</button>
       </nav>
-      <div class="topline"><button id="reload-all" class="secondary" type="button"><span data-icon="refresh-cw"></span>刷新全部</button><button id="logout-button" class="secondary" type="button"><span data-icon="log-out"></span>退出</button><span class="connection" id="connection-state">已连接</span></div>
+      <div class="topline"><button id="reload-all" class="secondary" type="button">刷新全部</button><button id="logout-button" class="secondary" type="button">退出</button><span class="connection loading" id="connection-state">读取中</span></div>
     </header>
     <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
     <button id="sidebarLogoMenu" class="sidebar-logo-menu secondary" type="button" aria-label="打开导航" title="打开导航" aria-controls="dashboardSidebar" aria-expanded="false" hidden><span data-icon="menu"></span></button>
     <main class="app-shell">
-      <button id="bentoMobileMenu" class="secondary bento-mobile-menu" type="button" aria-label="打开导航" title="打开导航" aria-controls="dashboardSidebar" aria-expanded="false"><span data-icon="menu"></span>Selfie Video</button>
-      <dl class="runtime-summary" aria-label="运行概况">
-        <div><dt>版本</dt><dd id="status-version">-</dd></div>
-        <div><dt>生成服务</dt><dd id="status-service">读取中</dd></div>
-        <div><dt>启用渠道 / 模型</dt><dd><span id="status-channels">-</span> / <span id="status-models">-</span></dd></div>
-        <div><dt>排队 / 生成中</dt><dd><span id="status-queued">-</span> / <span id="status-running">-</span></dd></div>
-        <div><dt>完成 / 失败</dt><dd><span id="status-succeeded">-</span> / <span id="status-failed">-</span></dd></div>
-      </dl>
+      <button id="bentoMobileMenu" class="bento-mobile-menu" type="button" aria-controls="dashboardSidebar" aria-expanded="false" style="display:none;margin:0 0 16px;background:var(--panel);border-color:var(--line);color:var(--text);box-shadow:var(--shadow-soft)">☰　Selfie Video</button>
+      <section id="panel-base" class="active floating-action-section">
+        <div class="bento-welcome">
+          <div class="bento-hero">
+            <div class="eyebrow">VIDEO WORKSPACE</div>
+            <h2>让镜头灵感动起来。</h2>
+            <p>从文字、关键帧或参考媒体开始，管理视频模型与生成任务。</p>
+            <button type="button" data-nav-target="test">开始生成　→</button>
+          </div>
+          <div class="bento-quick">
+            <button class="bento-tile" type="button" data-nav-target="test"><span class="bento-icon" data-icon="clapperboard"></span><b>快速生成</b><span>创建一段视频</span></button>
+            <button class="bento-tile" type="button" data-nav-target="channels"><span class="bento-icon" data-icon="workflow"></span><b>模型渠道</b><span>检查渠道与优先级</span></button>
+            <button class="bento-tile" type="button" data-nav-target="jobs"><span class="bento-icon" data-icon="list-video"></span><b>生成记录</b><span>播放或下载结果</span></button>
+            <button class="bento-tile" type="button" data-nav-target="settings"><span class="bento-icon" data-icon="settings"></span><b>配置管理</b><span>调度、存储与权限</span></button>
+          </div>
+        </div>
+        <div class="between"><h2>运行概况</h2><span class="connection loading" id="workspace-connection">读取中</span></div>
+        <dl class="runtime-summary" aria-label="运行概况">
+          <div><dt>版本</dt><dd id="status-version">-</dd></div>
+          <div><dt>生成服务</dt><dd id="status-service">读取中</dd></div>
+          <div><dt>启用渠道 / 模型</dt><dd><span id="status-channels">-</span> / <span id="status-models">-</span></dd></div>
+          <div><dt>排队 / 生成中</dt><dd><span id="status-queued">-</span> / <span id="status-running">-</span></dd></div>
+          <div><dt>完成 / 失败</dt><dd><span id="status-succeeded">-</span> / <span id="status-failed">-</span></dd></div>
+        </dl>
+      </section>
       <div class="message error" id="dashboard-message" role="status" aria-live="polite"></div>
-      <section id="panel-test" class="active">
+      <section id="panel-test" hidden>
         <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
         <form id="generation-form">
           <div class="dashboard-filter-grid">

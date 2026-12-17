@@ -23,8 +23,13 @@
         }
         catch (error) { sectionErrors.set(selector, error.message); setMessage(selector, error.message, true); }
         setMessage("#dashboard-message", [...sectionErrors.values()].join("；"), sectionErrors.size > 0);
-        $("#connection-state").textContent = sectionErrors.size ? "部分数据未加载" : embedded ? "AstrBot 已连接" : "已连接";
-        $("#connection-state").classList.toggle("error", sectionErrors.size > 0);
+        const connectionLabel = sectionErrors.size ? "部分数据未加载" : embedded ? "AstrBot 已连接" : "已连接";
+        for (const selector of ["#connection-state", "#workspace-connection"]) {
+          const connection = $(selector);
+          connection.textContent = connectionLabel;
+          connection.classList.toggle("error", sectionErrors.size > 0);
+          connection.classList.remove("loading");
+        }
       };
       let pendingConfirmation = null;
       const confirmAction = (message) => {
@@ -312,10 +317,23 @@
         catch (error) { setMessage("#dashboard-message", error.message, true); }
         finally { state.refreshing = false; $("#reload-all").disabled = false; }
       });
-      document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => {
-        document.querySelectorAll("nav [data-tab]").forEach((item) => { item.setAttribute("aria-selected", String(item === button)); item.classList.toggle("active", item === button); });
-        document.querySelectorAll("main > section").forEach((section) => { section.hidden = section.id !== `panel-${button.dataset.tab}`; section.classList.toggle("active", !section.hidden); });
-      }));
+      const activateTab = (tab) => {
+        const button = [...document.querySelectorAll("nav [data-tab]")].find((item) => item.dataset.tab === tab);
+        if (!button) return;
+        document.querySelectorAll("nav [data-tab]").forEach((item) => {
+          const active = item === button;
+          item.setAttribute("aria-selected", String(active));
+          item.classList.toggle("active", active);
+          if (active) item.setAttribute("aria-current", "page");
+          else item.removeAttribute("aria-current");
+        });
+        document.querySelectorAll("main > section").forEach((section) => {
+          section.hidden = section.id !== `panel-${tab}`;
+          section.classList.toggle("active", !section.hidden);
+        });
+      };
+      document.querySelectorAll("nav [data-tab]").forEach((button) => button.addEventListener("click", () => activateTab(button.dataset.tab)));
+      document.querySelectorAll("[data-nav-target]").forEach((link) => link.addEventListener("click", () => activateTab(link.dataset.navTarget)));
       $("#add-channel").addEventListener("click", () => openChannel());
       $("#refresh-channel-models").addEventListener("click", () => {
         for (const id of ["#channel-name", "#channel-base"]) if (!$(id).reportValidity()) return;
