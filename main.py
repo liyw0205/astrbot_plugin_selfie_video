@@ -13,7 +13,7 @@ import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
-from typing import Any, AsyncGenerator, Dict, Optional, Tuple
+from typing import Any, AsyncGenerator, Dict, Mapping, Optional, Tuple
 
 try:
     from astrbot.api.star import Context, Star, register
@@ -133,6 +133,158 @@ def _message_text(event: Any, *args: str) -> str:
     if not raw.strip():
         raw = " ".join(str(item or "").strip() for item in args if str(item or "").strip())
     return re.sub(r"^\s*/?视频(?:\s+|$)", "", raw, count=1).strip()
+
+
+def _event_image_sources(event: Any) -> Tuple[list[str], bool]:
+    sources: list[str] = []
+    found_image = False
+    visited: set[int] = set()
+    nested_fields = {"message", "messages", "chain", "segments", "content", "data", "quote", "reply", "source", "raw_message"}
+
+    def add_image(segment: Any) -> None:
+        nonlocal found_image
+        found_image = True
+        if isinstance(segment, Mapping):
+            data = segment.get("data") if isinstance(segment.get("data"), Mapping) else segment
+        else:
+            nested = getattr(segment, "data", None)
+            data = nested if isinstance(nested, Mapping) else segment
+        for key in ("url", "path", "file", "file_path"):
+            value = data.get(key) if isinstance(data, Mapping) else getattr(data, key, None)
+            text = str(value or "").strip()
+            if text and text not in sources:
+                sources.append(text)
+
+    def walk(value: Any, depth: int = 0) -> None:
+        if value is None or depth > 12 or id(value) in visited:
+            return
+        visited.add(id(value))
+        if isinstance(value, Mapping):
+            if str(value.get("type") or "").lower() == "image":
+                add_image(value)
+                return
+            for key, child in value.items():
+                if str(key).lower() in nested_fields:
+                    walk(child, depth + 1)
+            return
+        if isinstance(value, (list, tuple, set)):
+            for child in value:
+                walk(child, depth + 1)
+            return
+        if type(value).__name__.lower() == "image" or str(getattr(value, "type", "")).lower() == "image":
+            add_image(value)
+            return
+        for key in nested_fields:
+            try:
+                child = getattr(value, key, None)
+            except Exception:
+                continue
+            if child is not None:
+                walk(child, depth + 1)
+
+    message_obj = getattr(event, "message_obj", None)
+    for root in (
+        getattr(message_obj, "message", None),
+        getattr(message_obj, "quote", None),
+        getattr(message_obj, "reply", None),
+        getattr(message_obj, "raw_message", None),
+        getattr(event, "message", None),
+        getattr(event, "raw_message", None),
+    ):
+        walk(root)
+    return sources, found_image
+
+
+def _quoted_message_ids(event: Any) -> list[str]:
+    found: list[str] = []
+    visited: set[int] = set()
+    nested_fields = {"message", "messages", "chain", "segments", "content", "data", "quote", "reply", "source", "raw_message"}
+
+    def add(value: Any) -> None:
+        text = str(value or "").strip()
+        if text and text not in found:
+            found.append(text)
+
+    def walk(value: Any, depth: int = 0) -> None:
+        if value is None or depth > 12 or id(value) in visited:
+            return
+        visited.add(id(value))
+        if isinstance(value, Mapping):
+            kind = str(value.get("type") or "").lower()
+            if kind in {"reply", "quote"}:
+                data = value.get("data") if isinstance(value.get("data"), Mapping) else value
+                for key in ("id", "message_id", "msg_id"):
+                    add(data.get(key))
+            for key, child in value.items():
+                if str(key).lower() in nested_fields:
+                    walk(child, depth + 1)
+            return
+        if isinstance(value, (list, tuple, set)):
+            for child in value:
+                walk(child, depth + 1)
+            return
+        kind = type(value).__name__.lower()
+        if "reply" in kind or "quote" in kind:
+            for key in ("id", "message_id", "msg_id"):
+                add(getattr(value, key, None))
+        for key in nested_fields:
+            try:
+                child = getattr(value, key, None)
+            except Exception:
+                continue
+            if child is not None:
+                walk(child, depth + 1)
+
+    message_obj = getattr(event, "message_obj", None)
+    for root in (
+        getattr(message_obj, "message", None),
+        getattr(message_obj, "quote", None),
+        getattr(message_obj, "reply", None),
+        getattr(message_obj, "raw_message", None),
+        getattr(event, "raw_message", None),
+    ):
+        walk(root)
+    return found
+
+
+async def _video_image_references(event: Any) -> Tuple[list[str], bool]:
+    sources, found_image = _event_image_sources(event)
+    public = [source for source in sources if re.match(r"^https?://", source, re.I)]
+    if public:
+        return list(dict.fromkeys(public))[:5], True
+
+    bot = getattr(event, "bot", None)
+    call_action = getattr(bot, "call_action", None)
+    if not callable(call_action):
+        call_action = getattr(getattr(bot, "api", None), "call_action", None)
+    if callable(call_action):
+        message_obj = getattr(event, "message_obj", None)
+        raw_message = getattr(message_obj, "raw_message", None)
+        self_id = ""
+        for owner in (raw_message, getattr(event, "raw_message", None), message_obj, event):
+            if isinstance(owner, Mapping):
+                self_id = str(owner.get("self_id") or "").strip()
+            else:
+                self_id = str(getattr(owner, "self_id", "") or "").strip()
+            if self_id:
+                break
+        for message_id in _quoted_message_ids(event):
+            try:
+                numeric_id = int(message_id)
+                payload = await asyncio.wait_for(
+                    call_action("get_msg", message_id=numeric_id, **({"self_id": self_id} if self_id else {})),
+                    timeout=5,
+                )
+            except Exception:
+                continue
+            if isinstance(payload, Mapping) and not payload.get("message") and isinstance(payload.get("data"), Mapping):
+                payload = payload["data"]
+            fetched, fetched_image = _event_image_sources(type("QuotedEvent", (), {"raw_message": payload})())
+            found_image = found_image or fetched_image
+            public.extend(source for source in fetched if re.match(r"^https?://", source, re.I))
+            if public:
+                return list(dict.fromkeys(public))[:5], True
+    return [], found_image
 
 
 def _request_data(request: VideoGenerateRequest) -> Dict[str, Any]:
@@ -549,6 +701,14 @@ class SelfieVideoPlugin(Star):
         if not targets:
             yield event.plain_result("没有可用视频渠道，请在插件配置中添加 video_channels。")
             return
+        explicit_images = request.first_frame or request.extra.get("images") or request.extra.get("image") or request.extra.get("image_url")
+        if not explicit_images:
+            image_references, found_image = await _video_image_references(event)
+            if image_references:
+                request.extra["images"] = image_references
+            elif found_image:
+                yield event.plain_result("检测到引用图片，但没有可供视频渠道读取的公开图片 URL；请使用 --image 图片URL。")
+                return
         owner_id = _owner_id(event)
         self._loop = asyncio.get_running_loop()
         try:

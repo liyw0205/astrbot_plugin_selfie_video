@@ -97,6 +97,110 @@ def test_bot_and_retry_use_restricted_fixed_priority_candidates(tmp_path, monkey
     asyncio.run(scenario())
 
 
+def test_video_command_uses_quoted_image_as_reference_and_keeps_text_mode_without_image(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
+        "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+        "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+    }]})
+    submitted = []
+
+    def submit(owner_id, request, targets, event=None):
+        submitted.append((request, targets[0]))
+        return "JOB"
+
+    plugin.submit_job = submit
+
+    class Image:
+        def __init__(self, url):
+            self.url = url
+
+    class Reply:
+        def __init__(self, message=None, id=None):
+            self.message = message or []
+            self.id = id
+
+    class Event:
+        def __init__(self, quote=None):
+            self.message_obj = types.SimpleNamespace(message=[], quote=quote)
+
+        def get_sender_id(self):
+            return "fixture-user"
+
+        def get_message_str(self):
+            return "/视频 a slow camera pan"
+
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        quoted = Event(Reply([Image("https://cdn.example/reference.png")]))
+        result = [item async for item in plugin.cmd_video(quoted)]
+        assert "任务已受理" in result[0]
+        request, target = submitted[-1]
+        assert request.extra["images"] == ["https://cdn.example/reference.png"]
+        payload = plugin_module.build_create_payload(target, request)
+        assert payload["mode"] == "reference"
+        assert payload["images"] == ["https://cdn.example/reference.png"]
+
+        text_only = Event()
+        result = [item async for item in plugin.cmd_video(text_only)]
+        assert "任务已受理" in result[0]
+        request, target = submitted[-1]
+        assert "images" not in request.extra
+        assert plugin_module.build_create_payload(target, request)["mode"] == "text"
+
+        submitted_count = len(submitted)
+        local_only = Event(Reply([Image("/tmp/private-image.png")]))
+        result = [item async for item in plugin.cmd_video(local_only)]
+        assert "公开图片 URL" in result[0]
+        assert len(submitted) == submitted_count
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
+def test_video_command_resolves_quoted_image_by_message_id(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
+        "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+        "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+    }]})
+    submitted = []
+    plugin.submit_job = lambda owner_id, request, targets, event=None: submitted.append(request) or "JOB"
+
+    class Bot:
+        async def call_action(self, action, **kwargs):
+            assert action == "get_msg"
+            assert kwargs["message_id"] == 42
+            return {"data": {"message": [{"type": "image", "data": {"url": "https://cdn.example/quoted.png"}}]}}
+
+    class Reply:
+        id = "42"
+        message = []
+
+    class Event:
+        message_obj = types.SimpleNamespace(message=[], quote=Reply(), self_id="bot-1")
+        bot = Bot()
+
+        def get_sender_id(self):
+            return "fixture-user"
+
+        def get_message_str(self):
+            return "/视频 animate the subject"
+
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        result = [item async for item in plugin.cmd_video(Event())]
+        assert "任务已受理" in result[0]
+        assert submitted[0].extra["images"] == ["https://cdn.example/quoted.png"]
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
 def test_channel_catalog_and_call_mode_survive_plugin_restart(tmp_path, monkeypatch):
     from astrbot_plugin_selfie_video.webui.server import VideoWebServer
     plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
