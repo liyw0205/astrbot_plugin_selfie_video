@@ -85,8 +85,9 @@ def test_agnes_payloads_follow_model_family_and_validate_local_reference():
     assert payload["last_frame"].endswith("end.png")
     assert payload["size"] == "1080P"
 
-    with pytest.raises(VideoGenerationError, match="公开访问"):
-        build_create_payload(v20, VideoGenerateRequest("animate", first_frame="data:image/png;base64,AA=="))
+    local_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jUxoAAAAASUVORK5CYII="
+    local_payload = build_create_payload(v20, VideoGenerateRequest("animate", first_frame=local_png))
+    assert local_payload["image"] == local_png
 
     frames = ["https://cdn.example/frame-1.png", "https://cdn.example/frame-2.png"]
     payload = build_create_payload(v20, VideoGenerateRequest("animate", extra={"images": frames}))
@@ -160,6 +161,10 @@ def test_compatible_payload_rejects_local_media_before_submission():
         VideoGenerateRequest("animate", first_frame="https://cdn.example/frame.png"),
     )
     assert payload["image"] == "https://cdn.example/frame.png"
+
+    local_png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jUxoAAAAASUVORK5CYII="
+    payload = build_create_payload(target, VideoGenerateRequest("animate", first_frame=local_png))
+    assert payload["image"] == local_png
 
 
 def test_model_probe_reads_catalog_without_submitting_generation(tmp_path):

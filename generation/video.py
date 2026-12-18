@@ -222,9 +222,30 @@ def _validate_http_media_references(values: Iterable[Any], *, protocol: str) -> 
     for value in values:
         for media_url in _agnes_media_list(value):
             parsed = urlparse(media_url)
-            if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+            valid_http = parsed.scheme in {"http", "https"} and bool(parsed.netloc)
+            valid_data = False
+            if media_url.lower().startswith("data:image/"):
+                header, separator, encoded = media_url.partition(",")
+                mime = header[5:].split(";", 1)[0].lower()
+                supported_mime = {"image/png", "image/jpeg", "image/webp", "image/gif"}
+                if separator and ";base64" in header.lower() and mime in supported_mime and len(encoded) <= 14 * 1024 * 1024:
+                    try:
+                        data = base64.b64decode(encoded, validate=True)
+                    except (ValueError, binascii.Error):
+                        data = b""
+                    signature_mime = ""
+                    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+                        signature_mime = "image/png"
+                    elif data.startswith(b"\xff\xd8\xff"):
+                        signature_mime = "image/jpeg"
+                    elif data[:6] in {b"GIF87a", b"GIF89a"}:
+                        signature_mime = "image/gif"
+                    elif data.startswith(b"RIFF") and data[8:12] == b"WEBP":
+                        signature_mime = "image/webp"
+                    valid_data = bool(data) and len(data) <= 10 * 1024 * 1024 and signature_mime == mime
+            if not valid_http and not valid_data:
                 raise VideoGenerationError(
-                    f"{protocol} 视频参考媒体必须是可公开访问的 HTTP(S) URL；未提交任务。",
+                    f"{protocol} 视频参考媒体必须是可公开访问的 HTTP(S) URL 或有效图片数据；未提交任务。",
                     stage="validate",
                 )
 
@@ -419,7 +440,7 @@ def _compatible_payload(target: VideoTarget, request: VideoGenerateRequest) -> D
     if isinstance(model_extra, dict):
         extra = {**model_extra, **extra}
     for key, value in extra.items():
-        if key not in {"model", "prompt", "duration", "size", "image", "first_frame"}:
+        if key not in {"model", "prompt", "duration", "size", "image", "first_frame", "_duration_explicit"}:
             payload[key] = value
     return payload
 

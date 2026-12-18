@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import json
 import sqlite3
 import stat
@@ -8,6 +9,7 @@ import types
 from pathlib import Path
 
 from aiohttp import web
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -97,7 +99,7 @@ def test_bot_and_retry_use_restricted_fixed_priority_candidates(tmp_path, monkey
     asyncio.run(scenario())
 
 
-def test_video_command_uses_quoted_image_as_reference_and_keeps_text_mode_without_image(tmp_path, monkeypatch):
+def test_video_command_uses_quoted_image_as_first_frame_and_keeps_text_mode_without_image(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
     plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
         "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
@@ -138,10 +140,10 @@ def test_video_command_uses_quoted_image_as_reference_and_keeps_text_mode_withou
         result = [item async for item in plugin.cmd_video(quoted)]
         assert "任务已受理" in result[0]
         request, target = submitted[-1]
-        assert request.extra["images"] == ["https://cdn.example/reference.png"]
+        assert request.first_frame == "https://cdn.example/reference.png"
         payload = plugin_module.build_create_payload(target, request)
-        assert payload["mode"] == "reference"
-        assert payload["images"] == ["https://cdn.example/reference.png"]
+        assert payload["mode"] == "keyframe"
+        assert payload["first_frame"] == "https://cdn.example/reference.png"
 
         text_only = Event()
         result = [item async for item in plugin.cmd_video(text_only)]
@@ -153,7 +155,7 @@ def test_video_command_uses_quoted_image_as_reference_and_keeps_text_mode_withou
         submitted_count = len(submitted)
         local_only = Event(Reply([Image("/tmp/private-image.png")]))
         result = [item async for item in plugin.cmd_video(local_only)]
-        assert "公开图片 URL" in result[0]
+        assert "可读取的本地图片" in result[0]
         assert len(submitted) == submitted_count
         await plugin.terminate()
 
@@ -195,7 +197,153 @@ def test_video_command_resolves_quoted_image_by_message_id(tmp_path, monkeypatch
     async def scenario():
         result = [item async for item in plugin.cmd_video(Event())]
         assert "任务已受理" in result[0]
-        assert submitted[0].extra["images"] == ["https://cdn.example/quoted.png"]
+        assert submitted[0].first_frame == "https://cdn.example/quoted.png"
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
+def test_video_command_local_image_and_mode_specific_aliases(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
+        "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+        "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+    }]})
+    submitted = []
+    plugin.submit_job = lambda owner_id, request, targets, event=None: submitted.append(request) or "JOB"
+
+    class Image:
+        def __init__(self, source):
+            self.file = source
+
+    class Event:
+        def __init__(self, text, images=()):
+            self.message_obj = types.SimpleNamespace(message=[Image(item) for item in images], quote=None)
+            self.text = text
+
+        def get_sender_id(self):
+            return "fixture-user"
+
+        def get_message_str(self):
+            return self.text
+
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        image_path = tmp_path / "first.png"
+        image_path.write_bytes(base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jUxoAAAAASUVORK5CYII="
+        ))
+
+        local = Event("/图生视频 slow camera pan", [str(image_path)])
+        result = [item async for item in plugin.cmd_i2v(local)]
+        assert "图生视频任务已受理" in result[0]
+        assert submitted[-1].first_frame.startswith("data:image/png;base64,")
+        assert plugin_module.build_create_payload(
+            plugin_module.select_video_targets(plugin.settings)[0], submitted[-1]
+        )["mode"] == "keyframe"
+
+        text_only = Event("/文生视频 city skyline", ["https://cdn.example/ignored.png"])
+        result = [item async for item in plugin.cmd_t2v(text_only)]
+        assert "文生视频任务已受理" in result[0]
+        assert submitted[-1].first_frame == ""
+
+        no_image = Event("/图生视频 animate")
+        result = [item async for item in plugin.cmd_i2v(no_image)]
+        assert "需要附图或引用图片" in result[0]
+        assert len(submitted) == 2
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
+def test_video_request_parses_explicit_batch_and_natural_duration():
+    text, count = plugin_module._extract_batch_count('a camera pan 时长8秒 -c 3')
+    prompt, request = plugin_module._parse_request(text, 5)
+    assert count == 3
+    assert prompt == "a camera pan"
+    assert request.duration == 8
+
+    text, count = plugin_module._extract_batch_count("a wide shot 3秒 -c2")
+    prompt, request = plugin_module._parse_request(text, 5)
+    assert count == 2
+    assert prompt == "a wide shot"
+    assert request.duration == 3
+
+    assert plugin_module._extract_batch_count("a scene with 3 camera cuts")[1] == 1
+    with pytest.raises(ValueError, match="范围为 1 到 5"):
+        plugin_module._extract_batch_count("a scene -c 6")
+
+
+def test_video_command_expands_presets_and_explicit_duration_wins(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
+        "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+        "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+    }]})
+    plugin.video_presets.add("推进:镜头缓慢向前移动 时长8秒")
+    submitted = []
+    plugin.submit_job = lambda owner_id, request, targets, event=None: submitted.append(request) or "JOB"
+
+    class Event:
+        def __init__(self, text, role="member"):
+            self.text = text
+            self.role = role
+
+        def get_sender_id(self):
+            return "fixture-user"
+
+        def get_message_str(self):
+            return self.text
+
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        result = [item async for item in plugin.cmd_video(Event("/视频 推进 夜景"))]
+        assert "任务已受理" in result[0]
+        assert submitted[-1].prompt == "镜头缓慢向前移动 夜景"
+        assert submitted[-1].duration == 8
+
+        result = [item async for item in plugin.cmd_video(Event("/视频 推进 雨景 时长10秒"))]
+        assert "任务已受理" in result[0]
+        assert submitted[-1].prompt == "镜头缓慢向前移动 雨景"
+        assert submitted[-1].duration == 10
+
+        denied = [item async for item in plugin.cmd_video_presets(Event("/视频预设 查看 推进"))]
+        assert "仅管理员" in denied[0]
+        detail = [item async for item in plugin.cmd_video_presets(Event("/视频预设 查看 推进", role="admin"))]
+        assert "默认时长：8s" in detail[0]
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
+def test_video_batch_submission_creates_distinct_jobs_and_respects_queue_limit(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    plugin.replace_settings({
+        "web": {"enable": False},
+        "video": {"max_pending_tasks": 2, "user_cooldown_seconds": 0},
+        "video_channels": [{
+            "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+            "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+        }],
+    })
+
+    async def wait(*args):
+        await asyncio.Event().wait()
+
+    async def scenario():
+        plugin._loop = asyncio.get_running_loop()
+        plugin._run_job = wait
+        target = plugin_module.select_video_targets(plugin.settings)[0]
+        request = plugin_module.VideoGenerateRequest("two clips")
+        job_ids = plugin.submit_batch("user", request, [target], 2)
+        assert len(job_ids) == 2 and len(set(job_ids)) == 2
+        assert plugin.store.active_count() == 2
+        with pytest.raises(RuntimeError, match="队列已满"):
+            plugin.submit_batch("user", request, [target], 1)
         await plugin.terminate()
 
     asyncio.run(scenario())
