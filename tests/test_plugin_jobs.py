@@ -276,6 +276,23 @@ def test_video_request_parses_explicit_batch_and_natural_duration():
         plugin_module._extract_batch_count("a scene -c 6")
 
 
+def test_video_options_preserve_quoted_paths_and_storyboard_newlines():
+    text, count = plugin_module._extract_batch_count(
+        '镜头1: 推近\n镜头2: 转身 --image="/tmp/my frame.png" -c2'
+    )
+    prompt, request = plugin_module._parse_request(text, 5)
+    assert count == 2
+    assert request.first_frame == "/tmp/my frame.png"
+    assert prompt == "镜头1: 推近\n镜头2: 转身"
+
+
+def test_duration_alias_is_not_forwarded_as_provider_extra():
+    prompt, request = plugin_module._parse_request("pan --dur=8", 5)
+    assert prompt == "pan"
+    assert request.duration == 8
+    assert "dur" not in request.extra
+
+
 def test_video_command_expands_presets_and_explicit_duration_wins(tmp_path, monkeypatch):
     plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
     plugin.replace_settings({"web": {"enable": False}, "video_channels": [{
@@ -315,6 +332,58 @@ def test_video_command_expands_presets_and_explicit_duration_wins(tmp_path, monk
         assert "仅管理员" in denied[0]
         detail = [item async for item in plugin.cmd_video_presets(Event("/视频预设 查看 推进", role="admin"))]
         assert "默认时长：8s" in detail[0]
+        await plugin.terminate()
+
+    asyncio.run(scenario())
+
+
+def test_persona_video_uses_configured_local_first_frame_and_explicit_image_wins(tmp_path, monkeypatch):
+    plugin = _plugin(tmp_path, monkeypatch, web={"enable": False})
+    image_path = tmp_path / "custom-persona.png"
+    image_path.write_bytes(b"\x89PNG\r\n\x1a\nfixture")
+    plugin.replace_settings({"web": {"enable": False}, "video": {"persona_image": str(image_path)},
+                            "video_channels": [{
+                                "name": "agnes", "provider_type": "agnes", "model": "agnes-video-2.5",
+                                "base_url": "https://fixture.invalid/v1", "api_key": "fixture-key",
+                            }]})
+    submitted = []
+    plugin.submit_job = lambda owner_id, request, targets, event=None: submitted.append(request) or "JOB"
+
+    class Image:
+        type = "image"
+
+        def __init__(self, url):
+            self.url = url
+
+    class Event:
+        role = "member"
+
+        def __init__(self, text, message=None):
+            self.text = text
+            self.message_obj = types.SimpleNamespace(message=message or [], quote=None)
+
+        def get_sender_id(self):
+            return "fixture-user"
+
+        def get_message_str(self):
+            return self.text
+
+        def plain_result(self, message):
+            return message
+
+    async def scenario():
+        result = [item async for item in plugin.cmd_persona_video(Event("/形象视频 缓慢转身"))]
+        assert "任务已受理" in result[0]
+        assert submitted[-1].first_frame.startswith("data:image/png;base64,")
+        assert plugin_module.build_create_payload(
+            plugin_module.select_video_targets(plugin.settings)[0], submitted[-1],
+        )["mode"] == "keyframe"
+
+        result = [item async for item in plugin.cmd_video(Event(
+            "/视频 --image https://cdn.example/explicit.png animate", [Image("https://cdn.example/attached.png")],
+        ))]
+        assert "任务已受理" in result[0]
+        assert submitted[-1].first_frame == "https://cdn.example/explicit.png"
         await plugin.terminate()
 
     asyncio.run(scenario())

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import copy
 import json
 import logging
 import os
 import re
 import secrets
-import shlex
 import sqlite3
 import threading
 import time
@@ -64,12 +64,24 @@ from .core.constants import (
 )
 from .core.store import VideoJobStore
 from .core.video_presets import VideoPresetStore
+from .core.persona_reference import persona_image_source
+from .core.video_prompt import (
+    RANDOM_OPTIONS,
+    TEMPLATE_ALIASES,
+    command_tokens,
+    parse_video_storyboard,
+    prompt_requests_persona,
+    remove_spans,
+    render_prompt_template,
+    translate_video_prompt,
+)
 from .generation.video import (
     VideoGenerateRequest,
     VideoGenerationError,
     _redact,
     build_create_payload,
     generate_video_with_fallback,
+    has_media_input,
 )
 from .webui.server import VideoWebServer
 from .webui.dashboard_api import SelfieVideoDashboardAPI
@@ -380,6 +392,8 @@ def _request_data(request: VideoGenerateRequest) -> Dict[str, Any]:
         "size": request.size,
         "first_frame": request.first_frame,
         "extra": request.extra,
+        "media_mode": request.media_mode,
+        "metadata": request.metadata,
     }
 
 
@@ -401,19 +415,21 @@ def _request_from_row(row: Dict[str, Any]) -> VideoGenerateRequest:
         size=str(saved.get("size") or ""),
         first_frame=str(saved.get("first_frame") or ""),
         extra=extra,
+        media_mode=str(saved.get("media_mode") or ""),
+        metadata=saved.get("metadata") if isinstance(saved.get("metadata"), dict) else {},
     )
 
 
 def _extract_batch_count(text: str) -> Tuple[str, int]:
     try:
-        tokens = shlex.split(str(text or ""))
-    except ValueError:
-        tokens = str(text or "").split()
-    remaining: list[str] = []
+        tokens = command_tokens(str(text or ""))
+    except ValueError as exc:
+        raise ValueError("指令中的引号未闭合，请补全引号。") from exc
+    removed: list[tuple[int, int]] = []
     count = 1
     index = 0
     while index < len(tokens):
-        token = tokens[index]
+        token, start, end = tokens[index]
         key, separator, inline_value = token.partition("=")
         short_inline = re.fullmatch(r"-c(\d+)", token)
         if key in {"-c", "--count"}:
@@ -421,7 +437,7 @@ def _extract_batch_count(text: str) -> Tuple[str, int]:
                 raw_count = inline_value
             elif index + 1 < len(tokens):
                 index += 1
-                raw_count = tokens[index]
+                raw_count, _, end = tokens[index]
             else:
                 raise ValueError("批量数量格式：-c 3（范围 1 到 5）。")
             try:
@@ -430,14 +446,14 @@ def _extract_batch_count(text: str) -> Tuple[str, int]:
                 raise ValueError("批量数量必须为 1 到 5 的整数。") from exc
             if not 1 <= count <= 5:
                 raise ValueError("批量数量范围为 1 到 5。")
+            removed.append((start, end))
         elif short_inline:
             count = int(short_inline.group(1))
             if not 1 <= count <= 5:
                 raise ValueError("批量数量范围为 1 到 5。")
-        else:
-            remaining.append(token)
+            removed.append((start, end))
         index += 1
-    return " ".join(remaining).strip(), count
+    return remove_spans(str(text or ""), removed), count
 
 
 def _has_explicit_duration(text: str) -> bool:
@@ -452,72 +468,83 @@ def _has_explicit_duration(text: str) -> bool:
 def _parse_request(text: str, default_duration: int) -> Tuple[str, VideoGenerateRequest]:
     raw_text = str(text or "")
     natural_duration = None
-    for pattern in (
+    storyboard_annotated = bool(re.search(r"(?:^|\n)\s*(?:镜头|分镜|shot|scene)\s*\d+\s*[:：-]", raw_text, re.I))
+    for pattern in (() if storyboard_annotated else (
         r"(?:^|\s)(?:时长|长度)\s*(\d{1,2})\s*秒?\b",
         r"(?:^|\s)(\d{1,2})\s*秒(?:\s|$)",
-    ):
+    )):
         match = re.search(pattern, raw_text)
         if match:
             natural_duration = max(1, min(60, int(match.group(1))))
             raw_text = (raw_text[:match.start()] + " " + raw_text[match.end():]).strip()
             break
     try:
-        tokens = shlex.split(raw_text)
-    except ValueError:
-        tokens = raw_text.split()
-    prompt: list[str] = []
+        tokens = command_tokens(raw_text)
+    except ValueError as exc:
+        raise ValueError("指令中的引号未闭合，请补全引号。") from exc
+    removed: list[tuple[int, int]] = []
     duration = default_duration
     if natural_duration is not None:
         duration = natural_duration
     size = ""
     first_frame = ""
     extra: Dict[str, Any] = {}
+    template_values: Dict[str, str] = {}
+    randomize = False
     index = 0
     while index < len(tokens):
-        token = tokens[index]
+        token, start, end = tokens[index]
         key, separator, inline_value = token.partition("=")
-        if key in {"--duration", "-d"}:
+        if key.lower() in RANDOM_OPTIONS:
+            randomize = True
+            removed.append((start, end))
+            index += 1
+            continue
+        if key in {"--duration", "--dur", "-d", "--size", "--image", "--first-frame"} or token.startswith("--"):
             if separator:
                 value = inline_value
-            elif index + 1 < len(tokens):
+            elif index + 1 < len(tokens) and not tokens[index + 1][0].startswith("--"):
                 index += 1
-                value = tokens[index]
+                value, _, end = tokens[index]
             else:
-                value = ""
-            try:
-                duration = max(1, min(60, int(re.sub(r"s$", "", value, flags=re.I))))
-            except ValueError:
-                pass
-        elif key == "--size":
-            if separator:
-                size = inline_value
-            elif index + 1 < len(tokens):
-                index += 1
-                size = tokens[index]
-        elif key in {"--image", "--first-frame"}:
-            if separator:
-                first_frame = inline_value
-            elif index + 1 < len(tokens):
-                index += 1
-                first_frame = tokens[index]
-        elif token.startswith("--"):
-            if separator:
-                extra[key[2:]] = inline_value
-            elif index + 1 < len(tokens) and not tokens[index + 1].startswith("-"):
-                index += 1
-                extra[key[2:]] = tokens[index]
-            else:
-                extra[key[2:]] = True
+                value = True
+            removed.append((start, end))
         else:
-            prompt.append(token)
+            index += 1
+            continue
+        if key in {"--duration", "--dur", "-d"}:
+            try:
+                duration = max(1, min(60, int(re.sub(r"s$", "", str(value), flags=re.I))))
+            except ValueError as exc:
+                raise ValueError("视频时长必须为整数，例如 --duration 5。") from exc
+        elif key == "--size":
+            size = str(value) if value is not True else ""
+        elif key in {"--image", "--first-frame"}:
+            if value is True or not value:
+                raise ValueError("--image 需要图片 URL 或本地路径。")
+            first_frame = str(value)
+        elif key[2:].lower() in TEMPLATE_ALIASES:
+            if value is True:
+                raise ValueError(f"{key} 需要变量内容。")
+            template_values[TEMPLATE_ALIASES[key[2:].lower()]] = str(value)
+        else:
+            if key[2:] in {"images", "audios", "videos", "keyframes", "extra_body"} and isinstance(value, str) and value.startswith(("[", "{")):
+                try:
+                    value = json.loads(value)
+                except ValueError as exc:
+                    raise ValueError(f"{key} 的 JSON 格式无效。") from exc
+            extra[key[2:]] = value
         index += 1
-    request_prompt = " ".join(prompt).strip()
+    request_prompt = remove_spans(raw_text, removed)
+    request_prompt = re.sub(r"[ \t]+", " ", request_prompt).strip()
     return request_prompt, VideoGenerateRequest(
         prompt=request_prompt,
         duration=duration,
         size=size,
         first_frame=first_frame,
         extra=extra,
+        metadata={"template_values": template_values, "template_randomize": randomize,
+                  "duration_explicit": _has_explicit_duration(text)},
     )
 
 
@@ -614,48 +641,32 @@ class SelfieVideoPlugin(Star):
         targets: list,
         event: Any = None,
     ) -> str:
-        try:
-            current_loop = asyncio.get_running_loop()
-        except RuntimeError:
-            current_loop = None
-        if current_loop is not None and (self._loop is None or not self._loop.is_running()):
-            self._loop = current_loop
-        loop = current_loop if current_loop is self._loop else self._loop
-        if loop is None or not loop.is_running():
-            raise RuntimeError("视频任务调度器尚未就绪，请稍后重试。")
-        if not targets:
-            raise ValueError("没有可用视频渠道，请先配置 video_channels。")
+        return self.submit_batch(owner_id, request, targets, 1, event)[0]
 
-        owner_id = str(owner_id)
-        video_settings = self.get_settings_snapshot().get("video", {})
-        if not video_settings.get("enable", True):
-            raise RuntimeError("视频生成当前已关闭。")
-        build_create_payload(targets[0], request)
-        max_pending = _bounded_int(video_settings.get("max_pending_tasks", 20), 20, 1, 1000)
-        cooldown = _bounded_int(video_settings.get("user_cooldown_seconds", 5), 5, 0, 86400)
-        with self._submit_lock:
-            if self.video_backup.restore_pending:
-                raise RuntimeError("视频数据恢复已准备，请重启插件后继续生成任务。")
-            if self.store.active_count() >= max_pending:
-                raise RuntimeError(f"视频任务队列已满（最多 {max_pending} 个待处理任务），请稍后重试。")
-            last_created = self.store.latest_created_at(owner_id)
-            remaining = cooldown - (time.time() - last_created) if last_created else 0
-            if remaining > 0:
-                raise RuntimeError(f"提交过于频繁，请在 {int(remaining) + 1} 秒后重试。")
-            job_id = secrets.token_hex(6).upper()
-            self.store.create(job_id, owner_id, request.prompt, _request_data(request))
-            self.store.update(
-                job_id,
-                channel_name=targets[0].channel_name,
-                model=targets[0].model,
-            )
-        if current_loop is loop:
-            self._start_job(job_id, owner_id, event, request, targets)
-            return job_id
-        loop.call_soon_threadsafe(
-            self._start_job, job_id, owner_id, event, request, targets
-        )
-        return job_id
+    def prepare_video_request(self, request: VideoGenerateRequest) -> VideoGenerateRequest:
+        request = copy.deepcopy(request)
+        if request.metadata.get("prepared"):
+            return request
+        metadata = request.metadata
+        original = request.prompt
+        name, preset, tail = self.video_presets.resolve(original)
+        if preset:
+            request.prompt = " ".join(part for part in (preset.prompt, tail) if part)
+            if not metadata.get("duration_explicit", True) and preset.duration:
+                request.duration = preset.duration
+        values = {"duration": str(request.duration), **metadata.get("template_values", {})}
+        rendered = render_prompt_template(request.prompt, values, bool(metadata.get("template_randomize")))
+        storyboard = parse_video_storyboard(rendered["prompt"], request.duration)
+        request.prompt = storyboard["prompt"]
+        metadata.update({"prepared": True, "original_prompt": original, "preset_name": name,
+                         "template": rendered, "storyboard": storyboard})
+        return request
+
+    def _persona_first_frame(self, settings: Dict[str, Any]) -> str:
+        source = persona_image_source(settings.get("video", {}), str(get_astrbot_data_path()))
+        if re.match(r"^https?://", source, re.I) or source.lower().startswith("data:image/"):
+            return source
+        return _local_image_data_url(source)
 
     def submit_batch(
         self,
@@ -682,6 +693,7 @@ class SelfieVideoPlugin(Star):
         video_settings = self.get_settings_snapshot().get("video", {})
         if not video_settings.get("enable", True):
             raise RuntimeError("视频生成当前已关闭。")
+        request = self.prepare_video_request(request)
         build_create_payload(targets[0], request)
         max_pending = _bounded_int(video_settings.get("max_pending_tasks", 20), 20, 1, 1000)
         cooldown = _bounded_int(video_settings.get("user_cooldown_seconds", 5), 5, 0, 86400)
@@ -699,12 +711,12 @@ class SelfieVideoPlugin(Star):
                 for _ in range(batch_size):
                     job_id = secrets.token_hex(6).upper()
                     self.store.create(job_id, owner_id, request.prompt, _request_data(request))
+                    job_ids.append(job_id)
                     self.store.update(
                         job_id,
                         channel_name=targets[0].channel_name,
                         model=targets[0].model,
                     )
-                    job_ids.append(job_id)
             except Exception:
                 for job_id in job_ids:
                     self.store.update_if_status(
@@ -713,10 +725,10 @@ class SelfieVideoPlugin(Star):
                 raise
         for job_id in job_ids:
             if current_loop is loop:
-                self._start_job(job_id, owner_id, event, request, targets)
+                self._start_job(job_id, owner_id, event, copy.deepcopy(request), targets)
             else:
                 loop.call_soon_threadsafe(
-                    self._start_job, job_id, owner_id, event, request, targets
+                    self._start_job, job_id, owner_id, event, copy.deepcopy(request), targets
                 )
         return job_ids
 
@@ -844,9 +856,15 @@ class SelfieVideoPlugin(Star):
             async with self._job_slot():
                 if not self.store.update_if_status(job_id, ["queued"], status="running"):
                     return
+                generation_request = copy.deepcopy(request)
+                generation_request.prompt, translation = await translate_video_prompt(
+                    self.context, generation_request.prompt, self.get_settings_snapshot().get("video", {}), event,
+                )
+                if translation.get("error"):
+                    logger.warning("视频任务 %s 英文提示词转换失败，使用原文：%s", job_id, translation["error"])
                 result = await generate_video_with_fallback(
                     targets,
-                    request,
+                    generation_request,
                     output_dir=self.video_dir,
                 )
             completed = self.store.update_if_status(
@@ -908,29 +926,36 @@ class SelfieVideoPlugin(Star):
         if not settings.get("video", {}).get("enable", True):
             yield event.plain_result("视频生成当前已关闭。")
             return
+        default_duration = _bounded_int(settings["video"].get("default_duration", 5), 5, 1, 60)
         try:
             request_text, batch_count = _extract_batch_count(text)
+            _, request = _parse_request(request_text, default_duration)
+            request = self.prepare_video_request(request)
         except ValueError as exc:
             yield event.plain_result(str(exc))
             return
-        default_duration = _bounded_int(settings["video"].get("default_duration", 5), 5, 1, 60)
-        duration_explicit = _has_explicit_duration(request_text)
-        prompt, request = _parse_request(request_text, default_duration)
-        _, preset, tail = self.video_presets.resolve(prompt)
-        if preset:
-            prompt = " ".join(part for part in (preset.prompt, tail) if part).strip()
-            if not duration_explicit and preset.duration:
-                request.duration = preset.duration
-        request.prompt = prompt
+        prompt = request.prompt
         if not prompt:
             yield event.plain_result("请提供视频提示词。")
             return
 
         explicit_image = request.first_frame
-        if mode == "text" and explicit_image:
-            yield event.plain_result("文生视频不能包含图片；需要图片时请使用 /图生视频。")
+        explicit_media = has_media_input(request)
+        used_persona = mode == "persona"
+        if mode == "text" and explicit_media:
+            yield event.plain_result("文生视频不能包含图片或其他参考媒体；需要图片时请使用 /图生视频。")
             return
-        if mode != "text":
+        if mode == "text":
+            request.media_mode = "text"
+        elif mode == "persona":
+            if explicit_media:
+                yield event.plain_result("形象视频只使用当前形象图；需要指定其他图片时请使用 /图生视频。")
+                return
+            request.first_frame = self._persona_first_frame(settings)
+            if not request.first_frame:
+                yield event.plain_result("没有可用形象图；请在生成设置指定形象图片，或在生图插件中使用 /形象设置 选择形象图。")
+                return
+        else:
             if explicit_image:
                 is_remote = re.match(r"^https?://", explicit_image, re.I)
                 is_data_url = explicit_image.lower().startswith("data:image/")
@@ -939,7 +964,7 @@ class SelfieVideoPlugin(Star):
                     yield event.plain_result("无法读取 --image 图片；请使用可访问的图片 URL 或有效的本地图片文件。")
                     return
                 request.first_frame = normalized
-            else:
+            elif not explicit_media:
                 image_references, found_image = await _video_image_references(event)
                 if image_references:
                     request.first_frame = image_references[0]
@@ -948,8 +973,17 @@ class SelfieVideoPlugin(Star):
                         "图生视频需要附图或引用图片；支持公开图片 URL 和可读取的本地图片，请使用 /文生视频 生成纯文字视频。"
                     )
                     return
+                elif mode == "auto" and prompt_requests_persona(prompt):
+                    request.first_frame = self._persona_first_frame(settings)
+                    if not request.first_frame:
+                        yield event.plain_result("这段视频要求使用当前形象图，请先设置形象图片，或改用 /文生视频。")
+                        return
+                    used_persona = True
+            if mode == "image" and not has_media_input(request, image_only=True):
+                yield event.plain_result("图生视频需要图片；请附图、引用图片或使用 --image。")
+                return
 
-        if str(request.extra.get("mode") or "").strip().lower() == "text" and request.first_frame:
+        if str(request.extra.get("mode") or "").strip().lower() == "text" and has_media_input(request):
             yield event.plain_result("当前请求指定了文生视频模式，但同时包含图片；请移除 --mode text。")
             return
         targets = select_video_targets(settings)
@@ -964,11 +998,11 @@ class SelfieVideoPlugin(Star):
                 if batch_count > 1
                 else [self.submit_job(owner_id, request, targets, event)]
             )
-        except (RuntimeError, ValueError) as exc:
+        except (RuntimeError, ValueError, VideoGenerationError) as exc:
             yield event.plain_result(str(exc))
             return
         ids = "、".join(job_ids)
-        mode_label = "图生视频" if request.first_frame else "文生视频"
+        mode_label = "形象图生视频" if used_persona else ("图生视频" if has_media_input(request, image_only=True) else ("参考生视频" if has_media_input(request) else "文生视频"))
         batch_label = f"（共 {len(job_ids)} 个）" if len(job_ids) > 1 else ""
         yield event.plain_result(f"{mode_label}任务已受理{batch_label}：{ids}。可用 /视频任务 查看状态。")
 
@@ -1003,6 +1037,20 @@ class SelfieVideoPlugin(Star):
         p3: str = "",
     ) -> AsyncGenerator[Any, None]:
         async for item in self._handle_video_command(event, "文生视频", "text", p1, p2, p3):
+            yield item
+
+    @filter.command("形象视频")
+    async def cmd_persona_video(
+        self, event: AstrMessageEvent, p1: str = "", p2: str = "", p3: str = "",
+    ) -> AsyncGenerator[Any, None]:
+        async for item in self._handle_video_command(event, "形象视频", "persona", p1, p2, p3):
+            yield item
+
+    @filter.command("看看视频")
+    async def cmd_look_video(
+        self, event: AstrMessageEvent, p1: str = "", p2: str = "", p3: str = "",
+    ) -> AsyncGenerator[Any, None]:
+        async for item in self._handle_video_command(event, "看看视频", "persona", p1, p2, p3):
             yield item
 
     @filter.command("视频任务")
@@ -1112,14 +1160,24 @@ class SelfieVideoPlugin(Star):
             if not self._is_admin_event(event):
                 yield event.plain_result("仅管理员可以管理视频预设。")
                 return
-            _, message = self.video_presets.add(tail)
+            try:
+                _, message = self.video_presets.add(tail)
+            except OSError:
+                message = "视频预设保存失败，请检查数据目录权限与存储空间。"
+            except RuntimeError as exc:
+                message = str(exc)
             yield event.plain_result(message)
             return
         if head in {"删除", "移除", "delete", "remove"}:
             if not self._is_admin_event(event):
                 yield event.plain_result("仅管理员可以管理视频预设。")
                 return
-            _, message = self.video_presets.remove(tail)
+            try:
+                _, message = self.video_presets.remove(tail)
+            except OSError:
+                message = "视频预设保存失败，请检查数据目录权限与存储空间。"
+            except RuntimeError as exc:
+                message = str(exc)
             yield event.plain_result(message)
             return
         if head in {"查看", "详情", "view", "detail"}:
@@ -1172,6 +1230,8 @@ class SelfieVideoPlugin(Star):
     async def cmd_video_help(self, event: AstrMessageEvent) -> AsyncGenerator[Any, None]:
         yield event.plain_result(
             "用法：/视频 提示词 [--duration 5/时长8秒] [--size 16:9] [--image 图片URL] [-c 2]\n"
-            "/图生视频 提示词（需要附图或引用图）；/文生视频 提示词（仅文字）；/视频预设 查看和管理提示词预设。\n"
+            "/图生视频 提示词（需要附图或引用图）；/文生视频 提示词（仅文字）；/形象视频 提示词；/看看视频 提示词。\n"
+            "模板变量：{角色} {服饰} {场景} {动作} {镜头} {视角} {构图} {光线}；--随机变量填充缺省变量；多行分镜按行生成。\n"
+            "/视频预设 查看和管理提示词预设。\n"
             "/视频任务 查看进行中任务；/视频取消 任务号；/视频重试 任务号；/视频记录 查看历史。"
         )

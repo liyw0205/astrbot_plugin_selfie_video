@@ -143,6 +143,12 @@
         $("#setting-download").value = video.max_download_mb ?? 512;
         $("#setting-retention").value = video.max_saved_videos ?? 100;
         $("#setting-enabled").checked = video.enable !== false;
+        $("#setting-reuse-persona").checked = video.reuse_image_persona !== false;
+        $("#setting-persona-image").value = video.persona_image || "";
+        $("#setting-prompt-en").checked = video.prompt_en_enable === true;
+        $("#setting-prompt-en-mode").value = video.prompt_en_mode === "always" ? "always" : "if_cjk";
+        $("#setting-prompt-en-template").value = video.prompt_en_template || "";
+        $("#setting-prompt-en-provider").value = video.prompt_en_provider_id || "";
         window.videoModelPriority.load(state.config);
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
@@ -395,7 +401,13 @@
           global_timeout: Number($("#setting-timeout").value) || 600,
           poll_interval: Number($("#setting-poll").value) || 5,
           max_download_mb: Number($("#setting-download").value) || 512,
-          max_saved_videos: Number($("#setting-retention").value) || 100
+          max_saved_videos: Number($("#setting-retention").value) || 100,
+          reuse_image_persona: $("#setting-reuse-persona").checked,
+          persona_image: $("#setting-persona-image").value.trim(),
+          prompt_en_enable: $("#setting-prompt-en").checked,
+          prompt_en_mode: $("#setting-prompt-en-mode").value,
+          prompt_en_template: $("#setting-prompt-en-template").value,
+          prompt_en_provider_id: $("#setting-prompt-en-provider").value.trim()
         };
         const permission = {
           ...state.config.permission,

@@ -64,6 +64,8 @@ class VideoGenerateRequest:
     size: str = ""
     first_frame: str = ""
     extra: Dict[str, Any] = field(default_factory=dict)
+    media_mode: str = ""
+    metadata: Dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -218,13 +220,32 @@ def _agnes_media_list(value: Any) -> List[str]:
     return result
 
 
-def _validate_http_media_references(values: Iterable[Any], *, protocol: str) -> None:
+IMAGE_INPUT_FIELDS = {"image", "image_url", "first_frame", "last_frame", "keyframes", "images"}
+MEDIA_INPUT_FIELDS = IMAGE_INPUT_FIELDS | {"audios", "videos"}
+
+
+def has_media_input(request: VideoGenerateRequest, *, image_only: bool = False) -> bool:
+    keys = IMAGE_INPUT_FIELDS if image_only else MEDIA_INPUT_FIELDS
+    extra = request.extra if isinstance(request.extra, dict) else {}
+    body = extra.get("extra_body")
+    return bool(request.first_frame or any(extra.get(key) for key in keys)
+                or (isinstance(body, dict) and any(body.get(key) for key in keys)))
+
+
+def _without_media(value: Dict[str, Any]) -> Dict[str, Any]:
+    result = {key: item for key, item in value.items() if key not in MEDIA_INPUT_FIELDS}
+    if isinstance(result.get("extra_body"), dict):
+        result["extra_body"] = _without_media(result["extra_body"])
+    return result
+
+
+def _validate_http_media_references(values: Iterable[Any], *, protocol: str, allow_image_data: bool = True) -> None:
     for value in values:
         for media_url in _agnes_media_list(value):
             parsed = urlparse(media_url)
             valid_http = parsed.scheme in {"http", "https"} and bool(parsed.netloc)
             valid_data = False
-            if media_url.lower().startswith("data:image/"):
+            if allow_image_data and media_url.lower().startswith("data:image/"):
                 header, separator, encoded = media_url.partition(",")
                 mime = header[5:].split(";", 1)[0].lower()
                 supported_mime = {"image/png", "image/jpeg", "image/webp", "image/gif"}
@@ -277,9 +298,10 @@ def _agnes_payload(target: VideoTarget, request: VideoGenerateRequest) -> Dict[s
             keyframes = [first_frame, last_frame]
 
     _validate_http_media_references(
-        (first_frame, last_frame, keyframes, images, audios, videos),
+        (first_frame, last_frame, keyframes, images),
         protocol="Agnes",
     )
+    _validate_http_media_references((audios, videos), protocol="Agnes", allow_image_data=False)
     if family in {"v25", "v25_flash"}:
         flash = family == "v25_flash"
         duration = max(4, min(12, int(request.duration or 5)))
@@ -424,21 +446,16 @@ def _compatible_payload(target: VideoTarget, request: VideoGenerateRequest) -> D
             images,
             extra.get("last_frame"),
             extra.get("keyframes"),
-            extra.get("videos"),
-            extra.get("audios"),
         ),
         protocol="兼容渠道",
+    )
+    _validate_http_media_references(
+        (extra.get("videos"), extra.get("audios")), protocol="兼容渠道", allow_image_data=False,
     )
     if image:
         payload["image"] = image
     elif images:
         payload["images"] = images
-    target_extra = target.extra.get("extra_body") if isinstance(target.extra, dict) else None
-    if isinstance(target_extra, dict) and target_extra:
-        payload["extra_body"] = target_extra
-    model_extra = target.extra.get("model_extra") if isinstance(target.extra, dict) else None
-    if isinstance(model_extra, dict):
-        extra = {**model_extra, **extra}
     for key, value in extra.items():
         if key not in {"model", "prompt", "duration", "size", "image", "first_frame", "_duration_explicit"}:
             payload[key] = value
@@ -451,9 +468,20 @@ def build_create_payload(target: VideoTarget, request: VideoGenerateRequest) -> 
     if not str(request.prompt or "").strip() or len(str(request.prompt)) > 4000:
         raise VideoGenerationError("视频提示词必须为 1 到 4000 个字符。", stage="validate")
     defaults = target.extra.get("model_extra") if isinstance(target.extra, dict) else None
-    extra = {**(defaults if isinstance(defaults, dict) else {}), **request.extra}
-    if target.extra.get("extra_body") and "extra_body" not in extra:
-        extra["extra_body"] = target.extra["extra_body"]
+    defaults = dict(defaults) if isinstance(defaults, dict) else {}
+    if target.extra.get("extra_body") and "extra_body" not in defaults:
+        defaults["extra_body"] = target.extra["extra_body"]
+    if request.media_mode == "text":
+        if has_media_input(request):
+            raise VideoGenerationError("文生视频不能包含参考媒体。", stage="validate")
+        defaults = _without_media(defaults)
+        defaults["mode"] = "text"
+    elif has_media_input(request):
+        defaults = _without_media(defaults)
+        defaults.pop("mode", None)
+    extra = {**defaults, **request.extra}
+    if request.media_mode == "text":
+        extra["mode"] = "text"
     request = replace(request, extra=extra)
     provider = normalize_video_provider_type(target.provider_type)
     try:

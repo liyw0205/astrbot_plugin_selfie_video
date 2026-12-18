@@ -1725,6 +1725,13 @@ html.embedded-dashboard:not(.embedded-dashboard-ready) #embedded-view { display:
           <label>保留最近视频数<input id="setting-retention" type="number" min="1" max="10000"></label>
           <h3 class="wide settings-heading">账号权限</h3>
           <label>允许账号<textarea id="setting-usable-users"></textarea></label><label>禁止账号<textarea id="setting-blocked-users"></textarea></label>
+          <h3 class="wide settings-heading">形象与提示词</h3>
+          <label class="check-row wide"><input id="setting-reuse-persona" type="checkbox" role="switch">读取 Selfie Image 当前形象图</label>
+          <label class="wide">形象图片路径或 URL<input id="setting-persona-image" type="text" autocomplete="off"></label>
+          <label class="check-row wide"><input id="setting-prompt-en" type="checkbox" role="switch">生成前转换英文提示词</label>
+          <label>转换时机<select id="setting-prompt-en-mode"><option value="if_cjk">包含中文时</option><option value="always">每次生成</option></select></label>
+          <label class="wide">英文转换模板<textarea id="setting-prompt-en-template" placeholder="{prompt}"></textarea></label>
+          <label class="wide">英文转换服务商 ID<input id="setting-prompt-en-provider" type="text" autocomplete="off"></label>
         </div><div class="message" id="settings-message" role="status"></div>
       </section>
       <section id="panel-backups" hidden>
@@ -2362,6 +2369,12 @@ window.renderSelfieIcons = function (root = document) {
         $("#setting-download").value = video.max_download_mb ?? 512;
         $("#setting-retention").value = video.max_saved_videos ?? 100;
         $("#setting-enabled").checked = video.enable !== false;
+        $("#setting-reuse-persona").checked = video.reuse_image_persona !== false;
+        $("#setting-persona-image").value = video.persona_image || "";
+        $("#setting-prompt-en").checked = video.prompt_en_enable === true;
+        $("#setting-prompt-en-mode").value = video.prompt_en_mode === "always" ? "always" : "if_cjk";
+        $("#setting-prompt-en-template").value = video.prompt_en_template || "";
+        $("#setting-prompt-en-provider").value = video.prompt_en_provider_id || "";
         window.videoModelPriority.load(state.config);
         const permission = state.config.permission || {};
         $("#setting-usable-users").value = Array.isArray(permission.usable_users) ? permission.usable_users.join("\n") : (permission.usable_users || "");
@@ -2614,7 +2627,13 @@ window.renderSelfieIcons = function (root = document) {
           global_timeout: Number($("#setting-timeout").value) || 600,
           poll_interval: Number($("#setting-poll").value) || 5,
           max_download_mb: Number($("#setting-download").value) || 512,
-          max_saved_videos: Number($("#setting-retention").value) || 100
+          max_saved_videos: Number($("#setting-retention").value) || 100,
+          reuse_image_persona: $("#setting-reuse-persona").checked,
+          persona_image: $("#setting-persona-image").value.trim(),
+          prompt_en_enable: $("#setting-prompt-en").checked,
+          prompt_en_mode: $("#setting-prompt-en-mode").value,
+          prompt_en_template: $("#setting-prompt-en-template").value,
+          prompt_en_provider_id: $("#setting-prompt-en-provider").value.trim()
         };
         const permission = {
           ...state.config.permission,

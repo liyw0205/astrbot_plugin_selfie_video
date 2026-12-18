@@ -21,6 +21,7 @@ class VideoPresetStore:
         self.path = os.path.join(data_dir, "video_presets.json")
         self._lock = threading.RLock()
         self.presets: Dict[str, VideoPreset] = {}
+        self._storage_blocked = False
         self.load()
 
     @staticmethod
@@ -36,8 +37,12 @@ class VideoPresetStore:
                 value = json.load(handle)
         except FileNotFoundError:
             value = {}
-        except (OSError, json.JSONDecodeError):
-            value = {}
+        except (OSError, ValueError):
+            self._storage_blocked = True
+            return
+        if not isinstance(value, dict):
+            self._storage_blocked = True
+            return
         loaded: Dict[str, VideoPreset] = {}
         if isinstance(value, dict):
             for raw_name, raw_preset in value.items():
@@ -55,8 +60,11 @@ class VideoPresetStore:
                     loaded[name] = VideoPreset(prompt[:4000], duration)
         with self._lock:
             self.presets = loaded
+            self._storage_blocked = False
 
     def _save_locked(self) -> None:
+        if self._storage_blocked:
+            raise RuntimeError("视频预设读取失败，已停止覆盖原文件；请修复预设文件后重启插件。")
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         temp = f"{self.path}.tmp"
         fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -100,9 +108,16 @@ class VideoPresetStore:
         if match:
             duration = self._duration(match.group(1))
             prompt = prompt[:match.start()].strip()
+        if not prompt:
+            return False, "预设提示词不能为空。"
         with self._lock:
+            previous = dict(self.presets)
             self.presets[name] = VideoPreset(prompt, duration)
-            self._save_locked()
+            try:
+                self._save_locked()
+            except Exception:
+                self.presets = previous
+                raise
         return True, f"已保存视频预设：{name}。"
 
     def remove(self, name: str) -> Tuple[bool, str]:
@@ -110,6 +125,11 @@ class VideoPresetStore:
         with self._lock:
             if key not in self.presets:
                 return False, f"预设不存在：{key}"
+            previous = dict(self.presets)
             self.presets.pop(key)
-            self._save_locked()
+            try:
+                self._save_locked()
+            except Exception:
+                self.presets = previous
+                raise
         return True, f"已删除视频预设：{key}。"

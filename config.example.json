@@ -8,7 +8,13 @@
     "global_timeout": 600,
     "poll_interval": 5,
     "max_download_mb": 512,
-    "max_saved_videos": 100
+    "max_saved_videos": 100,
+    "reuse_image_persona": true,
+    "persona_image": "",
+    "prompt_en_enable": false,
+    "prompt_en_mode": "if_cjk",
+    "prompt_en_template": "",
+    "prompt_en_provider_id": ""
   },
   "video_channels": [
     {

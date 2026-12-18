@@ -169,6 +169,13 @@
           <label>保留最近视频数<input id="setting-retention" type="number" min="1" max="10000"></label>
           <h3 class="wide settings-heading">账号权限</h3>
           <label>允许账号<textarea id="setting-usable-users"></textarea></label><label>禁止账号<textarea id="setting-blocked-users"></textarea></label>
+          <h3 class="wide settings-heading">形象与提示词</h3>
+          <label class="check-row wide"><input id="setting-reuse-persona" type="checkbox" role="switch">读取 Selfie Image 当前形象图</label>
+          <label class="wide">形象图片路径或 URL<input id="setting-persona-image" type="text" autocomplete="off"></label>
+          <label class="check-row wide"><input id="setting-prompt-en" type="checkbox" role="switch">生成前转换英文提示词</label>
+          <label>转换时机<select id="setting-prompt-en-mode"><option value="if_cjk">包含中文时</option><option value="always">每次生成</option></select></label>
+          <label class="wide">英文转换模板<textarea id="setting-prompt-en-template" placeholder="{prompt}"></textarea></label>
+          <label class="wide">英文转换服务商 ID<input id="setting-prompt-en-provider" type="text" autocomplete="off"></label>
         </div><div class="message" id="settings-message" role="status"></div>
       </section>
       <section id="panel-backups" hidden>

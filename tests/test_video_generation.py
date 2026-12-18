@@ -41,6 +41,31 @@ def test_endpoint_builders_accept_root_and_full_endpoint():
     assert build_video_models_endpoint("https://example.test/v1/videos/generations") == "https://example.test/v1/models"
 
 
+def test_text_mode_cannot_inherit_model_default_media():
+    target = VideoTarget(
+        "a", "agnes", "https://example.test/v1", "k", "agnes-video-2.5",
+        extra={"model_extra": {"mode": "keyframe", "first_frame": "https://cdn.example/default.png",
+                               "images": ["https://cdn.example/reference.png"]}},
+    )
+    payload = build_create_payload(target, VideoGenerateRequest("walk", media_mode="text"))
+    assert payload["mode"] == "text"
+    assert "first_frame" not in payload
+    assert "images" not in payload
+
+    with pytest.raises(VideoGenerationError, match="不能包含参考媒体"):
+        build_create_payload(target, VideoGenerateRequest(
+            "walk", first_frame="https://cdn.example/user.png", media_mode="text",
+        ))
+
+
+def test_audio_and_video_fields_reject_image_data_urls():
+    target = VideoTarget("a", "agnes", "https://example.test/v1", "k", "agnes-video-2.5")
+    with pytest.raises(VideoGenerationError, match=r"HTTP\(S\)"):
+        build_create_payload(target, VideoGenerateRequest(
+            "walk", extra={"mode": "reference", "audios": ["data:image/png;base64,AAAA"]},
+        ))
+
+
 def test_agnes_payloads_follow_model_family_and_validate_local_reference():
     v20 = VideoTarget("a", "agnes", "https://example.test/v1", "k", "agnes-video-v2.0")
     payload = build_create_payload(v20, VideoGenerateRequest("walk forward", duration=5, size="9:16"))

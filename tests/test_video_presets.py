@@ -1,6 +1,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from astrbot_plugin_selfie_video.core.video_presets import VideoPresetStore
@@ -25,3 +27,34 @@ def test_video_preset_store_persists_prompt_duration_and_prefix_resolution(tmp_p
     success, _ = reloaded.remove("慢镜头")
     assert success is True
     assert reloaded.list() == []
+
+
+def test_preset_rejects_duration_without_prompt(tmp_path):
+    store = VideoPresetStore(str(tmp_path))
+    assert store.add("empty:时长8秒")[0] is False
+    assert store.list() == []
+
+
+def test_corrupt_presets_cannot_be_overwritten(tmp_path):
+    path = tmp_path / "video_presets.json"
+    path.write_text("{broken", encoding="utf-8")
+    store = VideoPresetStore(str(tmp_path))
+    with pytest.raises(RuntimeError, match="读取失败"):
+        store.add("new:prompt")
+    assert path.read_text(encoding="utf-8") == "{broken"
+
+
+def test_preset_save_failure_does_not_change_memory(tmp_path, monkeypatch):
+    store = VideoPresetStore(str(tmp_path))
+    store.add("old:original")
+
+    def fail():
+        raise OSError("disk full")
+
+    monkeypatch.setattr(store, "_save_locked", fail)
+    with pytest.raises(OSError):
+        store.add("old:changed")
+    assert store.resolve("old")[1].prompt == "original"
+    with pytest.raises(OSError):
+        store.remove("old")
+    assert store.resolve("old")[1].prompt == "original"
