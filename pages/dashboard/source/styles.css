@@ -54,13 +54,20 @@ textarea { display: block; }
 #dashboard-message:not(:empty) { margin: 0 0 16px; }
 #panel-base > .between { margin-bottom: 10px; }
 #panel-base .runtime-summary { margin-bottom: 0; }
-#panel-base .bento-hero::after { content: none; }
 #generation-modes button:disabled { display: none; }
-#generation-form > .form-grid { margin-top: 12px; }
+#generation-form > .form-grid, .video-generation-main > .form-grid { margin-top: 12px; }
 #test-prompt { min-height: 150px; }
 details { margin-top: 12px; }
 summary { color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .generation-actions { margin-top: 12px; }
+.video-generation-layout { display: grid; grid-template-columns: minmax(0, 1fr) 256px; gap: 32px; align-items: start; }
+.video-generation-main, .video-generation-options { display: grid; align-content: start; gap: 16px; min-width: 0; }
+.video-generation-options { border-left: 1px solid var(--line); padding-left: 24px; }
+.video-generation-options h3 { margin: 0; }
+.video-generation-options label { margin: 0; }
+.video-generation-options .dashboard-filter-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.video-generation-options .dashboard-filter-grid > .wide { margin-top: 0; }
+.video-generation-options details { margin-top: 0; }
 .latest-task { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
 .latest-task strong { font-size: 12px; font-family: ui-monospace, monospace; }
 .latest-task button { margin-left: auto; }
@@ -147,10 +154,16 @@ html.embedded-dashboard:not(.embedded-dashboard-ready) #embedded-view { display:
 @media (max-width: 640px) {
   .runtime-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #panel-base .bento-quick { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .video-generation-options .dashboard-filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .form-grid, .priority-model-picker { grid-template-columns: minmax(0, 1fr); }
   .priority-model-row { grid-template-columns: 24px minmax(0, 1fr); }
   .priority-model-row .actions { grid-column: 2; justify-content: flex-end; }
   .dialog { width: calc(100vw - 20px); padding: 12px; }
+}
+@media (max-width: 760px) {
+  .video-generation-layout { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .video-generation-options { grid-template-columns: repeat(2, minmax(0, 1fr)); border-left: 0; border-top: 1px solid var(--line); padding: 16px 0 0; }
+  .video-generation-options h3, .video-generation-options > .dashboard-filter-grid, .video-generation-options details { grid-column: 1 / -1; }
 }
 @media (max-width: 360px) {
   #panel-base .bento-quick { grid-template-columns: minmax(0, 1fr); }

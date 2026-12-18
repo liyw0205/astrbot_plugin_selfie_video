@@ -99,6 +99,9 @@ def test_video_uses_shared_shell_filters_and_modal_layout():
     assert 'id="pageNav"' in template
     assert 'class="generation-layout"' not in template
     assert 'class="dashboard-filter-grid"' in template
+    assert 'class="video-generation-layout"' in template
+    assert 'class="health-header"' in template
+    assert template.count('class="bento-tile"') == 6
     assert 'class="modal-body' in template
     assert 'class="modal-footer' in template
     assert 'class="settings-grid"' not in template

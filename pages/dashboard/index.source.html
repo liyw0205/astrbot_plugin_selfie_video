@@ -65,38 +65,40 @@
           </div>
           <div class="bento-quick">
             <button class="bento-tile" type="button" data-nav-target="test"><span class="bento-icon" data-icon="clapperboard"></span><b>快速生成</b><span>创建一段视频</span></button>
-            <button class="bento-tile" type="button" data-nav-target="channels"><span class="bento-icon" data-icon="workflow"></span><b>模型渠道</b><span>检查渠道与优先级</span></button>
             <button class="bento-tile" type="button" data-nav-target="jobs"><span class="bento-icon" data-icon="list-video"></span><b>生成记录</b><span>播放或下载结果</span></button>
+            <button class="bento-tile" type="button" data-nav-target="channels"><span class="bento-icon" data-icon="workflow"></span><b>模型渠道</b><span>检查渠道与优先级</span></button>
             <button class="bento-tile" type="button" data-nav-target="settings"><span class="bento-icon" data-icon="settings"></span><b>配置管理</b><span>调度、存储与权限</span></button>
+            <button class="bento-tile" type="button" data-nav-target="channels"><span class="bento-icon" data-icon="list-video"></span><b>模型缓存</b><span>同步可用模型目录</span></button>
+            <button class="bento-tile" type="button" data-nav-target="backups"><span class="bento-icon" data-icon="database-backup"></span><b>备份管理</b><span>保存或恢复任务数据</span></button>
           </div>
         </div>
-        <div class="between"><h2>运行概况</h2><span class="connection loading" id="workspace-connection">读取中</span></div>
-        <dl class="runtime-summary" aria-label="运行概况">
-          <div><dt>版本</dt><dd id="status-version">-</dd></div>
-          <div><dt>生成服务</dt><dd id="status-service">读取中</dd></div>
-          <div><dt>启用渠道 / 模型</dt><dd><span id="status-channels">-</span> / <span id="status-models">-</span></dd></div>
-          <div><dt>排队 / 生成中</dt><dd><span id="status-queued">-</span> / <span id="status-running">-</span></dd></div>
-          <div><dt>完成 / 失败</dt><dd><span id="status-succeeded">-</span> / <span id="status-failed">-</span></dd></div>
-        </dl>
+        <div class="between"><h2>基础</h2></div>
+        <div class="health-header">
+          <div class="health-header-copy"><strong>连接状态</strong><span class="muted">插件接口、模型缓存和任务数据</span></div>
+          <div class="health-header-actions"><span class="connection loading" id="workspace-connection">读取中</span></div>
+        </div>
+        <div class="health-grid" aria-label="运行概况">
+          <div class="health-item"><span class="health-item-label">版本</span><span class="health-item-value" id="status-version">-</span></div>
+          <div class="health-item"><span class="health-item-label">生成服务</span><span class="health-item-value" id="status-service">读取中</span></div>
+          <div class="health-item"><span class="health-item-label">启用渠道 / 模型</span><span class="health-item-value"><span id="status-channels">-</span> / <span id="status-models">-</span></span></div>
+          <div class="health-item"><span class="health-item-label">排队 / 生成中</span><span class="health-item-value"><span id="status-queued">-</span> / <span id="status-running">-</span></span></div>
+          <div class="health-item"><span class="health-item-label">完成 / 失败</span><span class="health-item-value"><span id="status-succeeded">-</span> / <span id="status-failed">-</span></span></div>
+        </div>
       </section>
       <div class="message error" id="dashboard-message" role="status" aria-live="polite"></div>
       <section id="panel-test" hidden>
         <div class="toolbar"><h2>视频生成</h2><span class="pill" id="model-family">未选择模型</span></div>
         <form id="generation-form">
-          <div class="dashboard-filter-grid">
+          <div class="video-generation-layout">
+            <div class="video-generation-main">
               <label>渠道 / 模型<select id="test-target" required></select></label>
-              <label>画幅<select id="test-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select></label>
-              <label>时长（秒）<input id="test-duration" type="number" min="1" max="60" value="5" required></label>
-              <label id="quality-field">清晰度<select id="test-quality"><option value="720P">720P</option></select></label>
-              <label class="filter-full">种子<input id="test-seed" type="number" min="0" max="2147483647" placeholder="随机"></label>
-          </div>
-          <div class="field-note" id="target-state" role="status"></div>
-          <div id="generation-modes" class="tabs-inline" role="group" aria-label="生成模式">
-            <button class="secondary active" type="button" data-mode="text" aria-pressed="true">文生视频</button>
-            <button class="secondary" type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
-            <button class="secondary" type="button" data-mode="reference" aria-pressed="false">参考媒体</button>
-          </div>
-          <label>提示词<textarea id="test-prompt" maxlength="4000" rows="7" required placeholder="镜头、主体与动作"></textarea></label>
+              <div class="field-note" id="target-state" role="status"></div>
+              <div id="generation-modes" class="tabs-inline" role="group" aria-label="生成模式">
+                <button class="secondary active" type="button" data-mode="text" aria-pressed="true">文生视频</button>
+                <button class="secondary" type="button" data-mode="keyframe" aria-pressed="false">关键帧</button>
+                <button class="secondary" type="button" data-mode="reference" aria-pressed="false">参考媒体</button>
+              </div>
+              <label>提示词<textarea id="test-prompt" maxlength="4000" rows="7" required placeholder="镜头、主体与动作"></textarea></label>
               <div id="keyframe-fields" class="form-grid" hidden>
                 <label>首帧 URL<input id="test-first-frame" type="url" placeholder="https://..."></label>
                 <label>尾帧 URL<input id="test-last-frame" type="url" placeholder="https://..."></label>
@@ -106,10 +108,21 @@
                 <label id="audio-reference-field">音频参考 URL<textarea id="test-audios" rows="3" placeholder="https://..."></textarea></label>
                 <label id="video-reference-field">视频参考 URL<textarea id="test-videos" rows="3" placeholder="https://..."></textarea></label>
               </div>
-          <label>负面提示词<textarea id="test-negative" rows="3"></textarea></label>
-          <details id="v20-options"><summary>帧参数</summary><div class="dashboard-filter-grid"><label>帧率<input id="test-fps" type="number" min="1" max="60" value="24"></label><label>推理步数<input id="test-steps" type="number" min="1" max="200" placeholder="默认"></label></div></details>
-          <div class="actions generation-actions"><button id="test-button" class="ok" type="submit"><span data-icon="clapperboard"></span>生成视频</button><button id="probe-button" class="secondary" type="button" title="读取上游模型目录">检查能力</button></div>
-          <div class="message" id="generation-message" role="status"></div>
+              <div class="actions generation-actions"><button id="test-button" class="ok" type="submit"><span data-icon="clapperboard"></span>生成视频</button><button id="probe-button" class="secondary" type="button" title="读取上游模型目录">检查能力</button></div>
+              <div class="message" id="generation-message" role="status"></div>
+            </div>
+            <aside class="video-generation-options">
+              <h3>生成参数</h3>
+              <div class="dashboard-filter-grid">
+                <label>时长（秒）<input id="test-duration" type="number" min="1" max="60" value="5" required></label>
+                <label>画幅<select id="test-size"><option value="16:9">16:9 横屏</option><option value="9:16">9:16 竖屏</option><option value="1:1">1:1 方形</option><option value="4:3">4:3</option><option value="3:4">3:4</option></select></label>
+                <label id="quality-field">清晰度<select id="test-quality"><option value="720P">720P</option></select></label>
+                <label>种子<input id="test-seed" type="number" min="0" max="2147483647" placeholder="随机"></label>
+                <label class="wide">负面提示词<textarea id="test-negative" rows="3"></textarea></label>
+              </div>
+              <details id="v20-options"><summary>帧参数</summary><div class="dashboard-filter-grid"><label>帧率<input id="test-fps" type="number" min="1" max="60" value="24"></label><label>推理步数<input id="test-steps" type="number" min="1" max="200" placeholder="默认"></label></div></details>
+            </aside>
+          </div>
         </form>
         <div id="latest-task" class="latest-task" hidden><strong id="latest-task-id"></strong><span id="latest-task-status" class="status"></span><button id="latest-task-view" class="secondary" type="button">查看任务</button></div>
       </section>

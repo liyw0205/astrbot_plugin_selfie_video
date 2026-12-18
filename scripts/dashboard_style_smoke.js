@@ -5,7 +5,7 @@ async (page, options = {}) => {
   const measure = () => ui.locator('body').evaluate(body => {
     const style = getComputedStyle(body);
     const shell = document.querySelector('main.app-shell');
-    const grid = document.querySelector('#generation-form .dashboard-filter-grid');
+    const grid = document.querySelector('#generation-form .video-generation-options .dashboard-filter-grid');
     const nav = document.querySelector('#pageNav button.active');
     const menu = document.querySelector('#bentoMobileMenu');
     const fallback = document.querySelector('#sidebarLogoMenu');
@@ -41,7 +41,8 @@ async (page, options = {}) => {
     check(layout.primary === '#5964f2', 'dashboard did not load the shared theme');
     check(layout.sidebar === 224 && layout.navHeight >= 40, `shared sidebar differs at ${width}`);
     check(layout.labelSize === '12px' && layout.inputWeight === '400', 'form typography differs from the shared dashboard');
-    check(layout.columns === 2 && !layout.overflow, `shared generation grid overflowed at ${width}`);
+    const expectedOptionColumns = width <= 640 ? 2 : 1;
+    check(layout.columns === expectedOptionColumns && !layout.overflow, `video generation options overflowed at ${width}`);
     check(!layout.menuOverlap, `mobile navigation buttons overlap at ${width}`);
     check(width > 1180 ? layout.mainLeft === 224 : layout.mainLeft === 0, `main content did not follow the sidebar at ${width}`);
     if (options.screenshotRoot) await page.screenshot({path: `${options.screenshotRoot}/${screenshotPrefix}-generation-${width}.png`, fullPage: ui === page});
